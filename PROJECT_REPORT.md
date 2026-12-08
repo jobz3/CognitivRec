@@ -165,10 +165,10 @@ The results above come from the November configuration. A validation-only diagno
 - **PureSVD item vectors** (`embedding: pure`), the uncentred factorisation of Cremonesi et al. (2010), with `norm_damping` to scale how much vector length, and so popularity, counts.
 - **Time-gated short-term memory** (`alpha_after_break`). When a request comes more than 30 minutes after the user's last rating, the short-term weight changes. The harness passes the request time, which a live system knows, through `set_request_time`.
 - **Top-N exploration** (`exploration_top_n`). Model D's bonus only re-ranks its own best unseen candidates, in the spirit of the re-ranking of Abdollahpouri et al. (2019).
-- **Stage 2 selection.** It optimises one-shot NDCG with RPE switched off, pools the earlier global validation windows (280 users instead of 104), and requires 85% noise retention. Model D's weight is searched in multiples of the score spread, choosing the highest tail recall within the 10% NDCG budget.
+- **Stage 2 selection.** It optimises one-shot NDCG with RPE switched off and pools earlier data: the earlier global validation windows (280 users instead of 104), or under the per-user split the 45–60% block of each user's ratings. The chosen setting must keep 85% of its NDCG under noise, and its attention must pick the newest memory at most 90% of the time, so attention stays associative and its explanations stay meaningful. Model D's weight is searched in multiples of the score spread, choosing the highest tail recall within the 10% NDCG budget.
 - **EASE** is part of Stages 1, 3 and 4. Stage 4 adds rows for RPE, time gating, centred vectors and exploration on all items.
 
-On the global validation windows, the retuned C ties EASE (+0.001, +0.010 and −0.010 NDCG, all intervals spanning zero) and beats ItemKNN by 0.023–0.035. Model D raises tail recall five- to sevenfold over EASE at a small NDCG cost. These are validation results only, and the test split has not been rerun.
+On the global validation windows, the retuned C ties EASE (+0.001, +0.010 and −0.010 NDCG, all intervals spanning zero) and beats ItemKNN by 0.023–0.035. Model D raises tail recall five- to sevenfold over EASE at a small NDCG cost. Under the per-user split, on the 30–45% block that no selection used, the retuned C beats EASE by 0.023 [0.015, 0.032] and ItemKNN by 0.037. D costs 8.9% of C's NDCG there while raising tail recall tenfold. These are validation results only, and the test split has not been rerun.
 
 ## What the professor can still challenge
 

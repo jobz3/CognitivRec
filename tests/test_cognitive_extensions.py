@@ -118,3 +118,43 @@ def test_selection_pools_only_windows_that_end_before_main_validation(dataset):
     start = split.val["timestamp"].min()
     assert phases[0] is main
     assert all(phase.targets["timestamp"].max() < start for phase in phases[1:])
+
+
+def test_per_user_selection_pools_only_blocks_inside_training(dataset):
+    from cognitiverec.data import chronological_split
+    from cognitiverec.evaluation.protocol import validation_phase
+
+    split = chronological_split(dataset.interactions, 0.70, 0.15, mode="per_user")
+    main = validation_phase(dataset, split)
+    config = {
+        "evaluation": {"positive_threshold": 4.0},
+        "split": {"train": 0.70},
+        "search": {
+            "pool_user_blocks": [{"start": 0.45, "end": 0.60}, {"start": 0.60, "end": 0.80}]
+        },
+    }
+    phases = stage2_cognitive.selection_phases(config, dataset, split, main)
+    assert len(phases) == 2  # the block reaching past training is skipped
+    block = phases[1]
+    later = split.val.merge(block.targets, on=["user", "item"])
+    assert later.empty  # no validation ratings reach the pooled block
+
+
+def test_search_rejects_attention_that_only_follows_recency(val_phase):
+    config = {
+        "seeds": [1],
+        "evaluation": {"k": 5, "positive_threshold": 4.0},
+        "search": {
+            "seed": 0,
+            "n_trials": 2,
+            "objective": "ndcg",
+            "max_newest_attention_pct": 50.0,
+            "robustness_candidates": 3,
+            "fixed": {"n_factors": 4, "memory_size": 4, "use_rpe": False},
+            "grid": {"attention_temperature": [1.0, 100.0], "decay_lambda": [0.0, 5.0]},
+        },
+    }
+    params, table = stage2_cognitive._search_model_c(config, val_phase)
+    chosen = table[table["selected"]]
+    assert len(chosen) == 1
+    assert chosen["newest_attention_pct"].iloc[0] <= 50.0
