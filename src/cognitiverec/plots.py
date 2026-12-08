@@ -22,6 +22,7 @@ MODEL_STYLES = {
     "A: Popularity": ("#5b6573", "o"),
     "B1: ItemKNN": ("#a24510", "s"),
     "B2: SVD": ("#00785d", "^"),
+    "B3: EASE": ("#7a5c00", "P"),
     "C: Cognitive": ("#1565a0", "D"),
     "D: Cognitive + UCB": ("#9c3d77", "v"),
 }
@@ -157,9 +158,14 @@ def plot_accuracy_coverage(
         _note(ax, row.model, row.coverage_pct, row.ndcg, (8, 0))
 
     first, last = sweep.iloc[0], sweep.iloc[-1]
-    _note(ax, f"beta = {first.exploration_beta:g}", first.coverage_pct, first.ndcg, (8, 8))
+    _note(ax, f"beta = {first.exploration_beta:.3g}", first.coverage_pct, first.ndcg, (8, 8))
     _note(
-        ax, f"beta = {last.exploration_beta:g}", last.coverage_pct, last.ndcg, (-8, 10), ha="right"
+        ax,
+        f"beta = {last.exploration_beta:.3g}",
+        last.coverage_pct,
+        last.ndcg,
+        (-8, 10),
+        ha="right",
     )
     selected = sweep[np.isclose(sweep["exploration_beta"], selected_beta)]
     if len(selected):
@@ -173,7 +179,7 @@ def plot_accuracy_coverage(
             edgecolor=SURFACE,
             linewidth=RING_WIDTH,
             zorder=4,
-            label=f"Selected beta = {selected_beta:g}",
+            label=f"Selected beta = {selected_beta:.3g}",
         )
 
     _title(ax, "Accuracy against catalogue coverage (validation)")

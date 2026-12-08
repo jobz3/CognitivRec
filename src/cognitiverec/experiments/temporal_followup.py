@@ -51,6 +51,7 @@ def _select_recency(
 ) -> tuple[dict, pd.DataFrame]:
     """Match the representation to C and choose half-life by the same replay objective."""
     shared = {key: cognitive[key] for key in ("n_factors", "normalize_embeddings")}
+    shared["embedding"] = cognitive.get("embedding", "centred")
     rows = []
     for half_life in config["recency_half_lives"]:
         params = {**shared, "half_life": half_life}

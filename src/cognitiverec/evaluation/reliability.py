@@ -75,6 +75,8 @@ def evaluate_replay(
         if not targets:
             continue
         exclude = np.concatenate([phase.excluded_items(user), replayed["item"].to_numpy()])
+        # The request comes when the later stream starts, for both the frozen and updated lists.
+        model.set_request_time(user, float(later["timestamp"].min()))
         before = rank_top_k(model.score(user), exclude, k)
         for row in replayed.itertuples(index=False):
             model.observe(user, int(row.item), float(row.rating), float(row.timestamp))

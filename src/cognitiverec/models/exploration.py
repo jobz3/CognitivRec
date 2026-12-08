@@ -50,3 +50,6 @@ class ExposureExploration(Recommender):
 
     def record_impression(self, items: np.ndarray) -> None:
         self.exposure.record(items)
+
+    def set_request_time(self, user: int, timestamp: float) -> None:
+        self.scorer.set_request_time(user, timestamp)

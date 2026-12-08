@@ -131,6 +131,9 @@ def test_stage2_beta_stays_within_the_ndcg_budget(overrides, dataset):
     table = output.tables["beta"]
     budget = 0.9 * table.loc[table["exploration_beta"] == 0.0, "ndcg"].iloc[0]
     assert table.loc[table["exploration_beta"] == beta, "ndcg"].iloc[0] >= budget
+    assert table["selected"].sum() == 1
+    assert table.loc[table["selected"], "exploration_beta"].iloc[0] == beta
+    assert output.tables["search"]["selected"].sum() == 1
 
 
 def test_stage3_measures_every_model_on_every_question(overrides, dataset):

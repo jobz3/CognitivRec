@@ -2,4 +2,6 @@
 comparison_reference: "B1: ItemKNN"
 comparison_pairs:
   - ["D: Cognitive + UCB", "C: Cognitive"]
+  - ["C: Cognitive", "B3: EASE"]
+  - ["D: Cognitive + UCB", "B3: EASE"]
 cold_start: true

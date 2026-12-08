@@ -101,6 +101,7 @@ def evaluate_fidelity(
     for user in user_order(phase.users, rng):
         user = int(user)
         exclude = phase.excluded_items(user)
+        model.set_request_time(user, phase.request_time(user))
         scores = model.score(user)
         items = rank_top_k(scores, exclude, k)
         if not len(items):

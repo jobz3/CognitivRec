@@ -15,6 +15,7 @@ from cognitiverec.evaluation.stats import bootstrap_ci
 from cognitiverec.experiments.common import (
     ModelSpec,
     StageOutput,
+    candidate_score_scale,
     finish_run,
     ranking_summary,
     run_manifest,
@@ -37,17 +38,7 @@ def _read_yaml(path: Path) -> dict:
 
 def _score_scale(scorer: Recommender, phase: Phase) -> float:
     """Use only validation candidates to put the same search grid in each scorer's units."""
-    spreads = []
-    for user in phase.users:
-        scores = scorer.score(int(user)).copy()
-        scores[phase.excluded_items(int(user))] = np.nan
-        candidates = scores[np.isfinite(scores)]
-        if len(candidates):
-            spreads.append(candidates.std())
-    scale = float(np.median(spreads)) if spreads else 0.0
-    if scale <= 0 or not np.isfinite(scale):
-        raise ValueError("Exploration tuning requires a positive validation candidate-score scale.")
-    return scale
+    return candidate_score_scale(scorer, phase)
 
 
 def tune_policy(scorer: Recommender, phase: Phase, config: dict) -> pd.DataFrame:

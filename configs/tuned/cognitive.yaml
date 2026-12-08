@@ -1,22 +1,29 @@
 model_c:
-  attention_temperature: 0.1
-  base_alpha: 0.35
-  decay_lambda: 0.15
+  alpha_after_break: 0.4
+  attention_temperature: 1.0
+  base_alpha: 0.25
+  decay_lambda: 0.0
+  embedding: pure
   exploration_beta: 0.0
-  lt_rate: 0.1
-  memory_size: 24
-  n_factors: 64
+  lt_rate: 0.05
+  memory_size: 6
+  n_factors: 32
+  norm_damping: 0.0
   normalize_embeddings: false
   positive_threshold: 4.0
-  rpe_lr: 0.6
+  use_rpe: false
 model_d:
-  attention_temperature: 0.1
-  base_alpha: 0.35
-  decay_lambda: 0.15
-  exploration_beta: 0.1
-  lt_rate: 0.1
-  memory_size: 24
-  n_factors: 64
+  alpha_after_break: 0.4
+  attention_temperature: 1.0
+  base_alpha: 0.25
+  decay_lambda: 0.0
+  embedding: pure
+  exploration_beta: 1.8566030310430135
+  exploration_top_n: 50
+  lt_rate: 0.05
+  memory_size: 6
+  n_factors: 32
+  norm_damping: 0.0
   normalize_embeddings: false
   positive_threshold: 4.0
-  rpe_lr: 0.6
+  use_rpe: false

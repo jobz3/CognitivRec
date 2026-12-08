@@ -14,6 +14,7 @@ from cognitiverec.evaluation.reliability import evaluate_simulated_shift, evalua
 from cognitiverec.experiments.common import (
     ModelSpec,
     StageOutput,
+    candidate_score_scale,
     evaluate_trust,
     load_context,
     paired_comparisons,
@@ -35,8 +36,15 @@ def run_sweeps(config: dict[str, Any], dataset: Dataset, split: Split) -> dict[s
     phase = validation_phase(dataset, split, config["evaluation"]["positive_threshold"])
     tuned = load_tuned(config, "cognitive")["model_d"]
 
+    sweeps = config["sweeps"]
+    if "beta_multipliers" in sweeps:
+        model_c = {**tuned, "exploration_beta": 0.0}
+        scale = candidate_score_scale(phase.fit(CognitiveRecommender(**model_c)), phase)
+        grid = [float(m) * scale for m in sweeps["beta_multipliers"]]
+    else:
+        grid = list(sweeps["beta"])
     beta_rows = []
-    for beta in sorted({*config["sweeps"]["beta"], tuned["exploration_beta"]}):
+    for beta in sorted({*grid, tuned["exploration_beta"]}):
         model = phase.fit(CognitiveRecommender(**{**tuned, "exploration_beta": beta}))
         runs = [ranking_summary(model, phase, k, seed) for seed in seeds]
         beta_rows.append(
@@ -51,7 +59,10 @@ def run_sweeps(config: dict[str, Any], dataset: Dataset, split: Split) -> dict[s
 
     baseline_rows = []
     baselines = load_tuned(config, "baselines")
-    for kind, name in (("Popularity", "Popularity"), ("ItemKNN", "ItemKNN"), ("SVD", "SVD")):
+    for kind in ("Popularity", "ItemKNN", "SVD", "EASE"):
+        if kind not in baselines:
+            continue
+        name = kind
         model = phase.fit(build_model(kind, **baselines[kind]))
         summary = ranking_summary(model, phase, k)
         baseline_rows.append(

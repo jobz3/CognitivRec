@@ -30,6 +30,9 @@ class Recommender(ABC):
     def record_impression(self, items: np.ndarray) -> None:  # noqa: B027
         """Note that `items` were shown once, as one recommendation list."""
 
+    def set_request_time(self, user: int, timestamp: float) -> None:  # noqa: B027
+        """Note when `user` is being served. Models that ignore time ignore it."""
+
 
 @runtime_checkable
 class Explainable(Protocol):

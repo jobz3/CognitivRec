@@ -9,3 +9,6 @@ baselines:
     tfidf: [false, true]
   SVD:
     n_factors: [2, 4, 8, 16, 32, 64, 128]
+  # The strongest conventional baseline in the rolling study (Steck, 2019).
+  EASE:
+    regularization: [10.0, 50.0, 100.0, 200.0, 300.0, 500.0, 1000.0]

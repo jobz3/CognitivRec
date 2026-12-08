@@ -158,6 +158,18 @@ Figures 1, 2, 5 and 7 tell the main story in a slide deck. Use Figures 3 and 8 t
 - **Follow-up** · Mudit's workstream covers the rolling cutoffs and matched memory controls. Jobin's covers EASE and cross-window exposure and tail recall. Sai Abhinav's covers the two deletion cases and the notebook walkthrough. The notebook presents their work in the order needed to reproduce it.
 - **Final handoff** · The recommender prototype, baseline comparison, four research questions, ablations, retrospective sensitivity, exploration control, demo and publication figures are assembled in the repository and documented here.
 
+## Model C revisions (December 2026, pending the frozen test run)
+
+The results above come from the November configuration. A validation-only diagnosis found three fixable reasons for Model C's accuracy gap: its mean-centred SVD vectors dropped most of the popularity signal, Stage 2 tuned it on about 100 global validation users with a replay objective, and short-term memory only helps within a rating sitting. The code now offers the following, and Stage 2 retunes them:
+
+- **PureSVD item vectors** (`embedding: pure`), the uncentred factorisation of Cremonesi et al. (2010), with `norm_damping` to scale how much vector length, and so popularity, counts.
+- **Time-gated short-term memory** (`alpha_after_break`). When a request comes more than 30 minutes after the user's last rating, the short-term weight changes. The harness passes the request time, which a live system knows, through `set_request_time`.
+- **Top-N exploration** (`exploration_top_n`). Model D's bonus only re-ranks its own best unseen candidates, in the spirit of the re-ranking of Abdollahpouri et al. (2019).
+- **Stage 2 selection.** It optimises one-shot NDCG with RPE switched off, pools the earlier global validation windows (280 users instead of 104), and requires 85% noise retention. Model D's weight is searched in multiples of the score spread, choosing the highest tail recall within the 10% NDCG budget.
+- **EASE** is part of Stages 1, 3 and 4. Stage 4 adds rows for RPE, time gating, centred vectors and exploration on all items.
+
+On the global validation windows, the retuned C ties EASE (+0.001, +0.010 and −0.010 NDCG, all intervals spanning zero) and beats ItemKNN by 0.023–0.035. Model D raises tail recall five- to sevenfold over EASE at a small NDCG cost. These are validation results only, and the test split has not been rerun.
+
 ## What the professor can still challenge
 
 - **Generalisation.** The rolling check tests sensitivity to cutoff dates within MovieLens 100K. Each global cohort still consists of returning users with later eligible positives. An independent dataset or a prospective study would test broader generalisation. The per-user comparison changes both the cohort and the temporal assumptions.

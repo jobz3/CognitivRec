@@ -49,3 +49,33 @@ class SVD(Recommender):
         self.user_means[user] = mean
         centred = np.where(rated, profile - mean, 0.0)
         self.user_vecs[user] = centred @ self.item_vecs / np.maximum(self.singular, 1e-12)
+
+
+EMBEDDINGS = ("centred", "pure")
+
+
+def item_vectors(
+    history: pd.DataFrame, n_users: int, n_items: int, n_factors: int, embedding: str, seed: int
+) -> np.ndarray:
+    """Return item factors from the mean-centred SVD or from PureSVD (Cremonesi et al., 2010).
+
+    PureSVD factorises the raw rating matrix with missing entries left at zero. It does not remove
+    each user's mean, so a film's vector length keeps more of its popularity, which top-N ranking
+    rewards. The centred version is the B2 baseline's own factorisation.
+    """
+    if embedding == "centred":
+        return SVD(n_factors=n_factors, seed=seed).fit(history, n_users, n_items).item_vecs
+    if embedding != "pure":
+        raise ValueError(f"Unknown embedding: {embedding}")
+    ratings = csr_matrix(
+        (
+            history["rating"].to_numpy(dtype=np.float64),
+            (history["user"].to_numpy(), history["item"].to_numpy()),
+        ),
+        shape=(n_users, n_items),
+    )
+    k = min(n_factors, min(n_users, n_items) - 1)
+    start = np.random.default_rng(seed).standard_normal(min(n_users, n_items))
+    _, singular, right = svds(ratings, k=k, v0=start)
+    order = np.argsort(singular)[::-1]
+    return right[order].T * np.sqrt(singular[order])

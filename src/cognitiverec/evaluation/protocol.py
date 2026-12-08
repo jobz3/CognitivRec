@@ -70,6 +70,14 @@ class Phase:
     def seen_items(self, user: int) -> np.ndarray:
         return self.seen.get(user, np.empty(0, dtype=np.int64))
 
+    def request_time(self, user: int) -> float:
+        """Return when `user` is served: the time of their first target interaction.
+
+        This is the clock time of the request, which a live system knows. It reveals nothing
+        about which items the user goes on to rate.
+        """
+        return float(self.streams[user]["timestamp"].min())
+
     def excluded_items(self, user: int) -> np.ndarray:
         return np.concatenate([self.seen_items(user), self.unavailable])
 
@@ -138,6 +146,7 @@ def evaluate_ranking(
     recommendations = {}
     for user in user_order(phase.users, rng):
         user = int(user)
+        model.set_request_time(user, phase.request_time(user))
         items = rank_top_k(model.score(user), phase.excluded_items(user), k)
         model.record_impression(items)
         recommendations[user] = items

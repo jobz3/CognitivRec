@@ -203,16 +203,37 @@ def expand_grid(grid: dict[str, list[Any]]) -> list[dict[str, Any]]:
 
 
 def standard_models(config: dict[str, Any]) -> list[ModelSpec]:
-    """Return models A to D with their tuned hyperparameters."""
+    """Return models A to D with their tuned hyperparameters, plus EASE when it was tuned."""
     baselines = load_tuned(config, "baselines")
     cognitive = load_tuned(config, "cognitive")
-    return [
+    models = [
         ModelSpec("A: Popularity", "Popularity"),
         ModelSpec("B1: ItemKNN", "ItemKNN", baselines["ItemKNN"]),
         ModelSpec("B2: SVD", "SVD", baselines["SVD"]),
+    ]
+    if "EASE" in baselines:
+        models.append(ModelSpec("B3: EASE", "EASE", baselines["EASE"]))
+    return models + [
         ModelSpec("C: Cognitive", "Cognitive", cognitive["model_c"]),
         ModelSpec("D: Cognitive + UCB", "Cognitive", cognitive["model_d"]),
     ]
+
+
+def candidate_score_scale(model: Recommender, phase: Phase) -> float:
+    """Return the median per-user spread of candidate scores, to express bonuses in score units."""
+    spreads = []
+    for user in phase.users:
+        user = int(user)
+        model.set_request_time(user, phase.request_time(user))
+        scores = model.score(user).astype(np.float64, copy=True)
+        scores[phase.excluded_items(user)] = np.nan
+        candidates = scores[np.isfinite(scores)]
+        if len(candidates):
+            spreads.append(candidates.std())
+    scale = float(np.median(spreads)) if spreads else 0.0
+    if scale <= 0 or not np.isfinite(scale):
+        raise ValueError("Exploration tuning requires a positive validation candidate-score scale.")
+    return scale
 
 
 def ranking_summary(model: Recommender, phase: Phase, k: int, seed: int | None = None) -> dict:

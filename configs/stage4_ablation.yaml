@@ -14,10 +14,17 @@ ablations:
     overrides: {}
   - name: "w/o exploration (Model C)"
     overrides: {exploration_beta: 0.0}
-  - name: "w/o RPE adaptation"
-    overrides: {use_rpe: false}
+  # RPE is off in the tuned model, so this row adds it back to test what it contributes.
+  - name: "with RPE adaptation"
+    overrides: {use_rpe: true, rpe_lr: 0.3}
+  - name: "no time gating"
+    overrides: {alpha_after_break: null}
+  - name: "centred SVD embeddings"
+    overrides: {embedding: centred}
+  - name: "exploration on all items"
+    overrides: {exploration_top_n: null}
   - name: "w/o short-term memory"
-    overrides: {use_short_term: false, use_rpe: false}
+    overrides: {use_short_term: false}
   # Control for RQ3: does attention identify evidence better than treating memories equally?
   - name: "uniform attention"
     overrides: {attention_mode: uniform}
@@ -25,17 +32,18 @@ ablations:
   # exploration on in its "no memory" row, so it could not test the long-term memory hypothesis.
   - name: "long-term only, L2 embeddings"
     overrides:
-      {use_short_term: false, use_rpe: false, exploration_beta: 0.0, normalize_embeddings: true}
+      {use_short_term: false, exploration_beta: 0.0, normalize_embeddings: true}
   - name: "long-term only, raw embeddings"
     overrides:
-      {use_short_term: false, use_rpe: false, exploration_beta: 0.0, normalize_embeddings: false}
+      {use_short_term: false, exploration_beta: 0.0, normalize_embeddings: false, norm_damping: 0.0}
   - name: "Model C, L2 embeddings"
     overrides: {exploration_beta: 0.0, normalize_embeddings: true}
   - name: "Model C, raw embeddings"
-    overrides: {exploration_beta: 0.0, normalize_embeddings: false}
+    overrides: {exploration_beta: 0.0, normalize_embeddings: false, norm_damping: 0.0}
 
 # Trade-off curves are drawn on validation, like the tuning they illustrate, so that no test
 # result can influence a hyperparameter choice.
 sweeps:
-  beta: [0.0, 0.005, 0.01, 0.02, 0.05, 0.1, 0.18, 0.3, 0.5, 1.0, 2.0]
+  # Multiples of Model C's median candidate-score spread, as in Stage 2's selection.
+  beta_multipliers: [0.0, 0.05, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0]
   base_alpha: [0.1, 0.25, 0.4, 0.55, 0.7, 0.85]

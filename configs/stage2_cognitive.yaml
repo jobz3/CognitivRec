@@ -1,22 +1,41 @@
 # Stage 2, owners: Mudit and Abhinav. Searched on the validation split.
 # The selected values are written to configs/tuned/cognitive.yaml.
 search:
-  n_trials: 100 # random trials; the model's defaults are always included as well
+  n_trials: 120 # random trials; the model's defaults are always included as well
   seed: 7
-  # RPE only acts on observed feedback, so a one-shot ranking cannot measure it.
-  objective: replay_ndcg
+  # Model C is judged on one-shot NDCG, so it is tuned on it. Replay is recorded for reference.
+  objective: ndcg
+  # Under the global split, also pool users from these earlier validation windows. Each must end
+  # before the main validation window starts, which the code checks.
+  pool_windows:
+    - {train: 0.40, val: 0.15}
+    - {train: 0.55, val: 0.15}
+  # The chosen trial is the best one, among the top candidates, that keeps at least this share of
+  # its NDCG after five random five-star ratings.
+  min_noise_retention: 85.0
+  # Attention must stay associative: it may pick the newest memory at most this share of the time.
+  max_newest_attention_pct: 90.0
+  robustness_candidates: 20
+  # Under the per-user split, also select on this earlier block of each user's ratings, which
+  # ends inside the training portion. The 30-45% block stays out of selection as a check.
+  pool_user_blocks:
+    - {start: 0.45, end: 0.60}
+  # RPE added nothing measurable over a fixed weight, so the main model runs without it. Stage 4
+  # keeps it as an ablation row.
+  fixed: {use_rpe: false, normalize_embeddings: false, lt_rate: 0.05}
   grid:
-    n_factors: [16, 32, 64, 128]
+    embedding: [centred, pure] # pure = PureSVD (Cremonesi et al., 2010)
+    n_factors: [16, 32, 64]
+    norm_damping: [0.0, 0.25, 0.5]
     memory_size: [6, 12, 24]
-    base_alpha: [0.2, 0.35, 0.55, 0.75]
-    decay_lambda: [0.0, 0.05, 0.15, 0.3]
-    attention_temperature: [0.1, 0.3, 1.0, 5.66] # 5.66 is the plan's sqrt(d) at d = 32
-    rpe_lr: [0.12, 0.3, 0.6, 1.0]
-    lt_rate: [0.02, 0.05, 0.1]
-    normalize_embeddings: [true, false]
+    base_alpha: [0.25, 0.4, 0.55, 0.75]
+    alpha_after_break: [null, 0.0, 0.1, 0.25, 0.4] # null = no time gating
+    decay_lambda: [0.0, 0.15, 0.3]
+    attention_temperature: [0.3, 1.0, 3.0]
 
 beta_selection:
-  grid: [0.0, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.18, 0.3, 0.5]
-  # Highest coverage that costs at most this share of Model C's NDCG. Picking by NDCG alone
-  # would always choose beta = 0.
+  # Multiples of Model C's median candidate-score spread on validation.
+  multipliers: [0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 5.0, 8.0]
+  top_n: [20, 50, null] # null = bonus on every item
+  # Highest tail recall that costs at most this share of Model C's NDCG; coverage breaks ties.
   max_ndcg_loss: 0.10

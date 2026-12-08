@@ -1,3 +1,5 @@
+EASE:
+  regularization: 200.0
 ItemKNN:
   binary: false
   shrinkage: 0.0

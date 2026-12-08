@@ -193,17 +193,24 @@ def _validation_budget(grid: pd.DataFrame, budget_pct: float, path: Path) -> Pat
 
 def _ablations(comparisons: pd.DataFrame, path: Path) -> Path:
     figure, axes = _new_figure(8.7, 3.5, columns=2)
-    ablations = {
+    labels = {
         "w/o short-term memory": "Remove recent memory",
         "uniform attention": "Uniform attention",
         "w/o RPE adaptation": "Remove reward-error gate",
+        "with RPE adaptation": "Add reward-error gate",
+        "no time gating": "Remove time gating",
+        "centred SVD embeddings": "Centred SVD vectors",
+        "exploration on all items": "Explore all items",
         "w/o exploration (Model C)": "Remove exploration",
     }
     selected = comparisons.loc[
         (comparisons["compared_with"] == "Full Model D")
         & comparisons["metric"].isin(["ndcg", "replay_ndcg"])
-        & comparisons["model"].isin(ablations)
+        & comparisons["model"].isin(labels)
     ]
+    # Older runs have different ablation rows, so plot the ones this run contains.
+    present = set(selected["model"])
+    ablations = {name: label for name, label in labels.items() if name in present}
     span = selected["ci_high"].max() - selected["ci_low"].min()
     margin = max(span * 0.05, 0.001)
     for axis, column, title in zip(
