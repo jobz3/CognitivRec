@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import re
 import time
+import unicodedata
 from typing import Any
 
 import numpy as np
@@ -19,7 +20,9 @@ from cognitiverec.evaluation.protocol import rank_top_k, test_phase
 from cognitiverec.evaluation.stats import bootstrap_ci
 from cognitiverec.models import EASE, CognitiveRecommender
 
-LIST_LENGTH = 10
+LIST_LENGTH = 10  # the list that is compared with EASE, and that the report measures
+MORE_FILMS = 20  # the next best films, shown below it
+SEARCH_PAGE = 20
 MIN_START = 5
 NOT_FOR_ME = 1
 ARTICLES = "The|A|An|La|Le|Les|L'|Il|El|Das|Der|Die"
@@ -35,6 +38,12 @@ def split_title(raw: str) -> tuple[str, str]:
         gap = "" if article[2].endswith("'") else " "
         name = article[2] + gap + article[1]
     return name, year[1] if year else ""
+
+
+def searchable(text: str) -> str:
+    """Lower case, without accents or punctuation, so "wall-e" and "amelie" find their films."""
+    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", " ", plain).strip()
 
 
 class Visitor:
@@ -81,13 +90,15 @@ class Visitor:
         self.model.set_request_time(self.id, time.time())
         rated = np.fromiter(self.stars, dtype=np.int64)
         scores = self.model.score(self.id)
-        films = rank_top_k(scores, rated, LIST_LENGTH)
+        ranked = rank_top_k(scores, rated, LIST_LENGTH + MORE_FILMS)
+        films = ranked[:LIST_LENGTH]
         elapsed = 1000 * (time.perf_counter() - started)
 
-        plain = set(films.tolist())
         if self.model.exploration_beta > 0:
             usual = self.model._reward(self.id, self.model.memory[self.id])
             plain = set(rank_top_k(usual, rated, LIST_LENGTH).tolist())
+        else:
+            plain = set(ranked.tolist())
         liked = [film for film, stars in self.stars.items() if stars >= 4]
         lists = {"ours": films.tolist(), "ease": self.service.ease_list(liked, rated)}
         changes = {
@@ -105,12 +116,13 @@ class Visitor:
         }
         self.shown = lists
         self.model.record_impression(films)
-        reasons = self._reasons(scores, films)
+        reasons = self._reasons(scores, ranked)
+        cards = [{**self.service.film(f), "because": reasons[f]} for f in ranked.tolist()]
+        for card in cards[:LIST_LENGTH]:
+            card["lesser_known"] = card["id"] not in plain
         return {
-            "films": [
-                {**self.service.film(f), "because": reasons[f], "lesser_known": f not in plain}
-                for f in lists["ours"]
-            ],
+            "films": cards[:LIST_LENGTH],
+            "more": cards[LIST_LENGTH:],
             "ease": [self.service.film(f) for f in lists["ease"]],
             "changes": changes,
             "milliseconds": round(elapsed, 1),
@@ -156,6 +168,18 @@ class DemoService:
         self.rng = np.random.default_rng(seed)
         self.titles = [split_title(title) for title in dataset.item_titles]
         self.popularity = np.bincount(dataset.interactions["item"], minlength=dataset.n_items)
+        self.by_popularity = np.argsort(-self.popularity, kind="stable").tolist()
+        # The raw title also holds alternative titles, such as the English one of a foreign film.
+        self.search_text = [
+            f" {searchable(title)} {searchable(raw)}"
+            for (title, _), raw in zip(self.titles, dataset.item_titles, strict=True)
+        ]
+        used = dataset.item_genres.sum(axis=0)
+        self.genres = [
+            name
+            for name, films in zip(dataset.genre_names, used, strict=True)
+            if films and name != "unknown"
+        ]
         regularization = settings["ease_regularization"]
         self.ease = EASE(regularization).fit(dataset.interactions, dataset.n_users, dataset.n_items)
         # Replays use the per-user test split, so no model has seen the ratings being replayed.
@@ -180,18 +204,34 @@ class DemoService:
         return rank_top_k(scores, rated, LIST_LENGTH).tolist()
 
     def well_known(self, count: int = 40) -> list[dict[str, Any]]:
-        return [self.film(f) for f in np.argsort(-self.popularity, kind="stable")[:count]]
+        return [self.film(f) for f in self.by_popularity[:count]]
 
-    def search(self, text: str, hidden: set[int], count: int = 8) -> list[dict[str, Any]]:
-        text = text.strip().lower()
-        if len(text) < 2:
-            return []
+    def search(
+        self, text: str, genre: str = "", start: int = 0, stars: dict[int, float] | None = None
+    ) -> dict[str, Any]:
+        """Find films by title, genre or both, best known first. No text lists the whole genre.
+
+        Every word has to start a word of the title, so "star tr" finds Star Trek. Titles that
+        begin with the text come first. `stars` adds the visitor's own ratings to the results.
+        """
+        words = searchable(text).split()
+        flag = self.dataset.genre_names.index(genre) if genre in self.genres else None
         found = [
-            f
-            for f in np.argsort(-self.popularity, kind="stable")
-            if text in self.titles[f][0].lower() and int(f) not in hidden
+            film
+            for film in self.by_popularity
+            if all(f" {word}" in self.search_text[film] for word in words)
+            and (flag is None or self.dataset.item_genres[film, flag])
         ]
-        return [self.film(f) for f in found[:count]]
+        begins = " " + " ".join(words)
+        found.sort(key=lambda film: not self.search_text[film].startswith(begins))
+        start = max(0, start)
+        return {
+            "total": len(found),
+            "films": [
+                {**self.film(film), "stars": (stars or {}).get(film)}
+                for film in found[start : start + SEARCH_PAGE]
+            ],
+        }
 
     def visitor_from_likes(self, films: list[int]) -> Visitor:
         known = [f for f in dict.fromkeys(films) if 0 <= f < self.dataset.n_items]

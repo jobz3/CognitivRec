@@ -28,6 +28,7 @@ class DemoApp:
             "/api/films": lambda body: {
                 "films": self.service.well_known(),
                 "minimum": MIN_START,
+                "genres": self.service.genres,
             },
             "/api/start": self.start,
             "/api/rate": self.rate,
@@ -73,8 +74,14 @@ class DemoApp:
         return visitor.page()
 
     def search(self, body: dict[str, Any]) -> dict[str, Any]:
-        hidden = set(self._visitor(body).stars)
-        return {"films": self.service.search(str(body.get("text", "")), hidden)}
+        """Search works before a visitor has started, so that any film can be a first pick."""
+        visitor = self.visitors.get(str(body.get("visitor") or ""))
+        return self.service.search(
+            str(body.get("text", "")),
+            str(body.get("genre", "")),
+            int(body.get("start", 0)),
+            visitor.stars if visitor else None,
+        )
 
 
 def serve(app: DemoApp, host: str = "127.0.0.1", port: int = 8010) -> None:

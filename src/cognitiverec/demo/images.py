@@ -16,6 +16,7 @@ unless there is a written agreement.
 from __future__ import annotations
 
 import html
+import io
 import json
 import re
 import time
@@ -26,6 +27,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 WIKIPEDIA = "https://en.wikipedia.org/w/api.php"
 WIKIDATA = "https://www.wikidata.org/w/api.php"
 COMMONS = "https://commons.wikimedia.org/w/api.php"
@@ -34,6 +37,7 @@ TIMEOUT = 30.0
 GAP = 4.5  # seconds between lookups, to stay within what Wikimedia allows
 TRIES = 6
 WIDTH = 500
+SKIP = ("Patton (1970)",)  # looked through by eye: this file is a photo of a display board
 BATCH = 50  # the most titles these services accept at once
 DIRECTOR, RELEASED, POSTER, LOGO, IMAGE = "P57", "P577", "P3383", "P154", "P18"
 
@@ -68,6 +72,22 @@ def fetch_json(address: str, **query: str) -> dict[str, Any]:
             if attempt == TRIES:
                 raise
     raise AssertionError("unreachable")
+
+
+def describe(picture: bytes) -> tuple[bool, bool]:
+    """Say whether a picture is wide, and whether it is too pale to show on white.
+
+    Pale means that most of what is drawn would hardly be seen against a white background.
+    """
+    from PIL import Image as Pictures  # installed with Matplotlib, and needed only here
+
+    with Pictures.open(io.BytesIO(picture)) as opened:
+        pixels = np.asarray(opened.convert("RGBA"), dtype=float)
+    visible = pixels[..., 3] > 128
+    brightness = pixels[..., :3] @ [0.299, 0.587, 0.114]
+    see_through = visible.mean() < 0.98
+    pale = see_through and visible.any() and float(np.median(brightness[visible])) > 190
+    return pixels.shape[1] > pixels.shape[0], bool(pale)
 
 
 def _batches(values: list[str]) -> list[list[str]]:
@@ -213,6 +233,18 @@ def main() -> None:
             films[raw] = (title, int(year))
     print(f"Looking up {len(films)} films at a polite pace. This takes about 15 minutes.")
     images = ImageFinder().find(films)
+    for title in SKIP:
+        images.pop(title, None)
+    print(f"Checking the shape and brightness of {len(images)} images, without keeping them.")
+    for image in images.values():
+        request = urllib.request.Request(image["url"], headers={"User-Agent": AGENT})
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            wide, pale = describe(response.read())
+        if wide:
+            image["kind"] = "logo"  # a wide picture would be cropped if shown as a poster
+        if pale:
+            image["panel"] = "dark"
+        time.sleep(0.3)
     text = json.dumps(dict(sorted(images.items())), ensure_ascii=False, indent=1)
     LIST.write_text(text + "\n", encoding="utf-8")
     posters = sum(image["kind"] == "poster" for image in images.values())

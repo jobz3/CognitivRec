@@ -51,6 +51,39 @@ def test_rating_updates_the_list_and_hides_the_film(service):
         visitor.rate(shown[0], 5)
 
 
+def test_more_films_follow_the_top_ten(service):
+    visitor = service.visitor_from_likes([0, 2, 4, 6, 8])
+    page = visitor.page()
+    ids = [film["id"] for film in page["films"] + page["more"]]
+    assert len(page["films"]) == 10 and len(page["more"]) == 20
+    assert len(set(ids)) == 30 and not set(ids) & set(visitor.stars)
+    scores = visitor.model.score(visitor.id)[ids]
+    assert (np.diff(scores) <= 1e-12).all()  # one ranking, continued
+
+
+def test_search_by_title_genre_and_both(service, dataset):
+    by_title = service.search("ITEM 1!")  # any case, punctuation ignored
+    names = [film["title"] for film in by_title["films"]]
+    assert by_title["total"] == 11  # item 1 and item 10 to 19
+    assert all(name.startswith("item 1") for name in names)
+    assert service.search("no such film") == {"total": 0, "films": []}
+
+    beta = service.search("", "Beta")
+    assert beta["total"] == 15 and all("Beta" in film["genres"] for film in beta["films"])
+    both = service.search("item 1", "Beta")
+    assert 0 < both["total"] < min(by_title["total"], beta["total"])
+    assert service.genres == ["Alpha", "Beta", "Gamma", "Delta"]
+
+
+def test_search_pages_do_not_overlap_and_show_own_ratings(service):
+    first = service.search("item", stars={service.by_popularity[0]: 4.0})
+    second = service.search("item", start=20)
+    ids = [film["id"] for film in first["films"] + second["films"]]
+    assert first["total"] == 60 and len(ids) == len(set(ids)) == 40
+    assert first["films"][0]["stars"] == 4.0 and first["films"][1]["stars"] is None
+    assert ids[0] == service.by_popularity[0]  # best known first
+
+
 def test_the_dislike_switch_turns_the_penalty_on_and_off(service):
     visitor = service.visitor_from_likes([0, 2, 4, 6, 8])
     visitor.rate(10, 1)
@@ -107,7 +140,10 @@ def test_the_server_answers_over_http(service):
         with urllib.request.urlopen(base, timeout=10) as response:
             assert b"CognitiveRec" in response.read()
         assert post("/api/films")["minimum"] == 5
+        assert post("/api/search", text="item 1")["total"] == 11  # works before starting
         page = post("/api/start", member=True)
+        rated = post("/api/search", visitor=page["visitor"], text="item")["films"]
+        assert any(film["stars"] for film in rated)
         film = page["films"][0]["id"]
         updated = post("/api/rate", visitor=page["visitor"], film=film, stars=1)
         assert film not in [f["id"] for f in updated["films"]]

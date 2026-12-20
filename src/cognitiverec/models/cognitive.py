@@ -26,6 +26,15 @@ Until they do, they wait outside both memories, so odd clicks leave the old tast
 they do, the new taste gets up to `shift_share` of the places in the list and the old taste keeps
 the rest. This replaces the RPE gate, which reacted to the size of a surprise alone. Off by default.
 
+With `link_share > 0` both memories also recall films through learned film-to-film links, the EASE
+weights of Steck (2019). Vectors say which films are alike, links say which films go together once
+everything else is accounted for. 0 uses vectors only and 1 uses links only. With 1 and no
+short-term weight the model ranks exactly like EASE. Off by default.
+
+With `exact_reasons=True` the reasons behind a score are what each liked film really adds to it,
+through both memories. Without it, the reasons are the attention weights, which say where the
+model looked and not how much that mattered. Off by default. The scores are the same either way.
+
 PROJECT_REPORT.md describes the experimental rationale.
 """
 
@@ -35,6 +44,7 @@ import numpy as np
 import pandas as pd
 
 from cognitiverec.models.base import Recommender
+from cognitiverec.models.ease import EASE
 from cognitiverec.models.exploration import ExposureTracker, ucb_bonus
 from cognitiverec.models.latent import rating_to_reward, unit_rows, unit_vector
 from cognitiverec.models.svd import EMBEDDINGS, item_vectors
@@ -84,6 +94,9 @@ class CognitiveRecommender(Recommender):
         shift_threshold: float = 1.5,
         shift_ramp: float = 1.0,
         shift_share: float = 0.5,
+        link_share: float = 0.0,
+        link_regularization: float = 200.0,
+        exact_reasons: bool = False,
         normalize_embeddings: bool = True,
         use_short_term: bool = True,
         use_rpe: bool = True,
@@ -103,6 +116,10 @@ class CognitiveRecommender(Recommender):
             raise ValueError("shift_window must be >= 2, shift_expected in [0, 1], shift_ramp > 0.")
         if not 0.0 < shift_share < 1.0:
             raise ValueError("shift_share must lie strictly between 0 and 1.")
+        if not 0.0 <= link_share <= 1.0:
+            raise ValueError("link_share must lie in [0, 1].")
+        if exact_reasons and detect_shift:
+            raise ValueError("exact_reasons does not cover the surprise detector.")
         self.n_factors = n_factors
         self.embedding = embedding
         self.norm_damping = norm_damping
@@ -130,6 +147,9 @@ class CognitiveRecommender(Recommender):
         self.shift_threshold = shift_threshold
         self.shift_ramp = shift_ramp
         self.shift_share = shift_share
+        self.link_share = link_share
+        self.link_regularization = link_regularization
+        self.exact_reasons = exact_reasons
         self.normalize_embeddings = normalize_embeddings
         self.use_short_term = use_short_term
         self.use_rpe = use_rpe
@@ -144,13 +164,24 @@ class CognitiveRecommender(Recommender):
             lengths = np.linalg.norm(raw, axis=1, keepdims=True)
             candidates = self._unit * np.power(lengths, 1.0 - self.norm_damping)
         self._set_embeddings(candidates, n_users)
+        if self.link_share > 0.0:
+            ease = EASE(self.link_regularization, self.positive_threshold)
+            links = ease.fit(history, n_users, n_items).weights
+            # One factor for the whole catalogue puts links on the scale of vector similarities.
+            spread = (self._unit @ candidates.T).std()
+            self._links = links * (spread / max(links.std(), 1e-12))
 
         for user, group in history.groupby("user", sort=False):
             items = group["item"].to_numpy()
             ratings = group["rating"].to_numpy(dtype=np.float64)
             weighted = rating_to_reward(ratings)[:, None] * self._unit[items]
-            self.u_lt[user] = unit_vector(weighted.mean(axis=0))
-            positives = items[ratings >= self.positive_threshold]
+            profile = weighted.mean(axis=0)
+            self.u_lt[user] = unit_vector(profile)
+            liked = ratings >= self.positive_threshold
+            positives = items[liked]
+            self.likes[user] = [int(item) for item in positives]
+            length = max(np.linalg.norm(profile), 1e-10)
+            self.trace[user] = rating_to_reward(ratings[liked]) / (len(items) * length)
             self.memory[user] = [int(item) for item in positives[-self.memory_size :]]
             disliked = items[ratings <= DISLIKED_RATING]
             self.dislikes[user] = [int(item) for item in disliked[-self.dislike_memory_size :]]
@@ -165,6 +196,9 @@ class CognitiveRecommender(Recommender):
         self.u_lt = np.zeros((n_users, candidate_vectors.shape[1]), dtype=np.float64)
         self.memory: list[list[int]] = [[] for _ in range(n_users)]
         self.dislikes: list[list[int]] = [[] for _ in range(n_users)]
+        self.likes: list[list[int]] = [[] for _ in range(n_users)]  # every liked film, in order
+        self.trace = [np.empty(0) for _ in range(n_users)]  # each liked film's weight in u_lt
+        self._links: np.ndarray | None = None
         self.surprising: list[set[int]] = [set() for _ in range(n_users)]
         self.alpha = np.full(n_users, self.base_alpha, dtype=np.float64)
         self.seen: dict[int, set[int]] = {}
@@ -231,15 +265,61 @@ class CognitiveRecommender(Recommender):
         else:
             targets = self._candidates if candidates is None else self._candidates[candidates]
             reward_similarities = memory_vectors @ targets.T
-        return weights, (weights * reward_similarities).sum(axis=0)
+        recall = self._with_links(reward_similarities, memory, candidates)
+        return weights, (weights * recall).sum(axis=0)
+
+    def _with_links(
+        self, similarities: np.ndarray, films: list[int], candidates: np.ndarray | None
+    ) -> np.ndarray:
+        """Mix links into the similarities of `films` to each candidate."""
+        if self._links is None:
+            return similarities
+        links = self._links[films]
+        links = links if candidates is None else links[:, candidates]
+        return (1.0 - self.link_share) * similarities + self.link_share * links
+
+    def _long_term(self, user: int, candidates: np.ndarray | None = None) -> np.ndarray:
+        """Return the long-term score: the average vector, and the average link of liked films."""
+        targets = self._candidates if candidates is None else self._candidates[candidates]
+        vectors = targets @ self.u_lt[user]
+        if self._links is None:
+            return vectors
+        likes = [film for film in self.likes[user] if film not in self.surprising[user]]
+        if not likes:
+            return vectors
+        links = self._links[likes].mean(axis=0)
+        links = links if candidates is None else links[candidates]
+        return (1.0 - self.link_share) * vectors + self.link_share * links
+
+    def contributions(self, user: int, candidates: np.ndarray | None = None) -> np.ndarray:
+        """Return what each liked film adds to each candidate's reward, shape (likes, candidates).
+
+        Films rated below the positive threshold also shape the long-term vector. Their part is
+        not listed, as "because you did not like X" is no reason to watch something.
+        """
+        likes = self.likes[user]
+        targets = self._candidates if candidates is None else self._candidates[candidates]
+        similarities = self._unit[likes] @ targets.T
+        added = self.trace[user][:, None] * similarities
+        if self._links is not None:
+            links = self._links[likes] if candidates is None else self._links[likes][:, candidates]
+            added = (1.0 - self.link_share) * added + self.link_share * links / max(1, len(likes))
+        memory = self.memory[user]
+        if not self.use_short_term or not memory:
+            return added
+        alpha = self._effective_alpha(user)
+        added *= 1.0 - alpha
+        # The buffer is always the end of the list of likes.
+        recent = self._with_links(similarities[-len(memory) :], memory, candidates)
+        added[-len(memory) :] += alpha * self._short_term(memory, candidates)[0] * recent
+        return added
 
     def _expected_reward(
         self, user: int, memory: list[int], candidates: np.ndarray | None = None
     ) -> np.ndarray:
         """Return r_hat for each candidate. With no usable memory this is long-term only."""
         memory = [item for item in memory if item not in self.surprising[user]]
-        targets = self._candidates if candidates is None else self._candidates[candidates]
-        long_term = targets @ self.u_lt[user]
+        long_term = self._long_term(user, candidates)
         if not self.use_short_term or not memory:
             return long_term
         _, short_term = self._short_term(memory, candidates)
@@ -345,6 +425,7 @@ class CognitiveRecommender(Recommender):
         self.seen.setdefault(user, set()).add(int(item))
         self.last_time[user] = float(timestamp)
         if rating >= self.positive_threshold:
+            self.likes[user] = [*self.likes[user], int(item)]
             buffer = self.memory[user]
             buffer.append(int(item))
             del buffer[: -self.memory_size]
@@ -358,17 +439,22 @@ class CognitiveRecommender(Recommender):
             rate *= self.shift_confidence(user, self.memory[user])[0]
         consolidated = (1.0 - rate) * self.u_lt[user] + rate * reward * self._unit[item]
         self.u_lt[user] = unit_vector(consolidated)
+        trace = (1.0 - rate) * self.trace[user]
+        if rating >= self.positive_threshold:
+            trace = np.append(trace, rate * reward)
+        self.trace[user] = trace / max(np.linalg.norm(consolidated), 1e-10)
 
     def record_impression(self, items: np.ndarray) -> None:
         self.exposure.record(items)
 
     def evidence_items(self, user: int) -> np.ndarray:
-        return np.asarray(self.memory[user], dtype=np.int64)
+        films = self.likes[user] if self.exact_reasons else self.memory[user]
+        return np.asarray(films, dtype=np.int64)
 
     def score_components(self, user: int, item: int) -> dict[str, float]:
         """Decompose the displayed score into its actual additive components."""
         memory = self.memory[user]
-        long_term = float(self._candidates[item] @ self.u_lt[user])
+        long_term = float(self._long_term(user, np.array([item]))[0])
         expected = float(self._expected_reward(user, memory, np.array([item]))[0])
         if self.use_short_term and any(entry not in self.surprising[user] for entry in memory):
             long_term *= 1.0 - self._effective_alpha(user)
@@ -387,8 +473,11 @@ class CognitiveRecommender(Recommender):
     def attributions(self, user: int, item: int) -> np.ndarray:
         """Return attention over memory for `item`; empty when short-term memory is off.
 
-        Films held back as surprising get no weight until the model suspects a change.
+        Films held back as surprising get no weight until the model suspects a change. With
+        `exact_reasons`, return what each liked film adds to the score instead.
         """
+        if self.exact_reasons:
+            return self.contributions(user, np.array([item]))[:, 0]
         memory = self.memory[user]
         if not self.use_short_term or not memory:
             return np.empty(0)
@@ -408,12 +497,28 @@ class CognitiveRecommender(Recommender):
     def score_without(self, user: int, entry: int) -> np.ndarray:
         """Score as if one memory entry were absent; remaining lags are recomputed.
 
-        Only the buffer changes: u_LT is left as it is, so this isolates short-term attention.
+        Only the buffer changes: u_LT is left as it is, so this isolates short-term attention. With
+        `exact_reasons` the film leaves both memories, as if it had never been rated.
         """
         memory = self.memory[user]
         # The bonus stays as it was at the actual decision, so only the memory changes.
         bonus = self._user_bonus(user, self._reward(user, memory))
+        if self.exact_reasons:
+            return self._reward_after_forgetting(user, entry) + bonus
         return self._reward(user, memory[:entry] + memory[entry + 1 :]) + bonus
+
+    def _reward_after_forgetting(self, user: int, entry: int) -> np.ndarray:
+        """Return the reward with the user's `entry`-th liked film gone from both memories."""
+        likes, trace, profile = self.likes[user], self.trace[user], self.u_lt[user].copy()
+        memory = self.memory[user]
+        position = entry - (len(likes) - len(memory))
+        try:
+            self.u_lt[user] = unit_vector(profile - trace[entry] * self._unit[likes[entry]])
+            self.likes[user] = likes[:entry] + likes[entry + 1 :]
+            kept = memory if position < 0 else memory[:position] + memory[position + 1 :]
+            return self._reward(user, kept)
+        finally:
+            self.likes[user], self.u_lt[user] = likes, profile
 
     def memory_diagnostics(self, user: int, exclude: np.ndarray) -> dict[str, float] | None:
         """Measure whether memory reaches the ranking. None when the user has no memory."""
@@ -423,9 +528,11 @@ class CognitiveRecommender(Recommender):
         keep = np.ones(self._unit.shape[0], dtype=bool)
         keep[exclude] = False
         weights, short_term = self._short_term(memory)
-        long_term = self._candidates @ self.u_lt[user]
+        long_term = self._long_term(user)
+        if self.exact_reasons:
+            weights = self.contributions(user)
         return {
             "long_term_spread": float(long_term[keep].std()),
             "short_term_spread": float(short_term[keep].std()),
-            "recency_share": float(np.mean(weights[:, keep].argmax(axis=0) == len(memory) - 1)),
+            "recency_share": float(np.mean(weights[:, keep].argmax(axis=0) == len(weights) - 1)),
         }

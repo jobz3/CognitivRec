@@ -33,6 +33,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outli
 .poster span { font-size: 14px; font-weight: 600; text-shadow: 0 1px 6px rgb(0 0 0 / .5); }
 .poster img.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .poster.logo img.art { height: 60%; object-fit: contain; background: #fff; padding: 9%; }
+.poster.logo.dark img.art { background: #17130f; }
 .poster.photo::after { content: ""; position: absolute; inset: 45% 0 0; background: linear-gradient(transparent, rgb(0 0 0 / .82)); }
 .poster.photo > h3, .poster.photo > span { z-index: 1; }
 footer { max-width: 1480px; margin: 0 auto; padding: 0 max(4vw, 16px) 40px; font-size: 14px; color: var(--soft); }
@@ -45,17 +46,24 @@ footer summary { cursor: pointer; min-height: 32px; } footer ul { margin: 6px 0 
 .no { min-height: 42px; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; font-weight: 600; font-size: 15px; }
 .no:hover { border-color: var(--ink); }
 .pick { padding: 12px; aspect-ratio: 1; cursor: pointer; } #picks { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; }
-#picks h3 { font-size: 15px; } .pick[aria-pressed="true"] { outline: 5px solid var(--new); outline-offset: -5px; }
+#picks h3 { font-size: 15px; } .poster.logo { border: 1px solid var(--line); } .pick.logo img.art { height: 48%; padding: 7%; }
+.pick.logo h3 { font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pick[aria-pressed="true"] { outline: 5px solid var(--new); outline-offset: -5px; }
 .news { background: var(--panel); border-radius: 4px; padding: 14px 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 32px; margin-bottom: 24px; }
 .news b { display: block; } .after { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 36px; }
 ol.plain { margin: 8px 0 0; padding-left: 1.5em; columns: 2; } ol.plain li { break-inside: avoid; padding: 2px 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .chips span { background: var(--panel); padding: 4px 11px; border-radius: 4px; font-size: 15px; }
 .chips.off span { text-decoration: line-through; }
 label.sw { display: inline-flex; gap: 9px; align-items: center; min-height: 44px; cursor: pointer; } label.sw input { width: 20px; height: 20px; accent-color: var(--red); }
-.find { position: relative; flex: 1 1 280px; max-width: 420px; } .find input { width: 100%; min-height: 46px; padding: 8px 14px; border: 2px solid var(--ink); border-radius: 4px; background: var(--bg); }
-#found { position: absolute; z-index: 5; top: 50px; left: 0; right: 0; background: var(--bg); border: 2px solid var(--ink); border-radius: 4px; }
-#found div { display: flex; align-items: center; gap: 10px; padding: 4px 12px; border-top: 1px solid var(--line); } #found div > span { flex: 1; }
-#found .stars { border: 0; margin: 0; width: 160px; }
+.finder { padding: 22px 0 4px; display: grid; gap: 12px; }
+.finder input { width: 100%; min-height: 60px; padding: 10px 20px; font-size: 20px; border: 3px solid var(--ink); border-radius: 4px; background: var(--bg); }
+.finder input::placeholder { color: var(--soft); opacity: 1; }
+#genres { display: flex; flex-wrap: wrap; gap: 8px; } #genres button { min-height: 38px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); font-size: 15px; cursor: pointer; }
+#genres button:hover { border-color: var(--ink); } #genres button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+#pickbar { position: sticky; top: 0; z-index: 4; background: var(--bg); padding: 12px 0; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+#pickbar .chips { margin: 0; } .chips button { border: 0; background: var(--panel); padding: 4px 11px; min-height: 34px; border-radius: 4px; font-size: 15px; cursor: pointer; }
+.card.done .stars { border-color: var(--red); } .card.done .no { visibility: hidden; } .like[aria-pressed="true"] { background: var(--new); color: #17130f; border-color: var(--new); }
+.section { margin: 40px 0 16px; } .centre { display: flex; justify-content: center; margin-top: 28px; }
 .error { color: var(--red); font-weight: 600; } [hidden] { display: none !important; }
 .stage { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 32px; margin-top: 24px; align-items: start; }
 .stage ol { list-style: none; margin: 10px 0 0; padding: 0; } .stage li { display: flex; gap: 12px; padding: 7px 10px; border-top: 1px solid var(--line); }
@@ -66,7 +74,7 @@ label.sw { display: inline-flex; gap: 9px; align-items: center; min-height: 44px
 .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 22px; } .facts .big { font-size: 38px; }
 .note { font-size: 14.5px; color: var(--soft); max-width: 78ch; margin-top: 26px; }
 @media (max-width: 1100px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } #picks { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .grid, #picks { grid-template-columns: repeat(2, minmax(0, 1fr)); } .news, .after, .stage { grid-template-columns: minmax(0, 1fr); } ol.plain { columns: 1; } }
+@media (max-width: 760px) { #genres { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; } #genres button { flex: none; } .finder input { font-size: 17px; } .grid, #picks { grid-template-columns: repeat(2, minmax(0, 1fr)); } .news, .after, .stage { grid-template-columns: minmax(0, 1fr); } ol.plain { columns: 1; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -76,26 +84,40 @@ label.sw { display: inline-flex; gap: 9px; align-items: center; min-height: 44px
 <main>
 <p class="error" id="error" role="alert"></p>
 
+<div class="finder" id="finder">
+  <input id="search" type="search" placeholder="Search all films to rate them" aria-label="Search all films to rate them" autocomplete="off">
+  <div id="genres" role="group" aria-label="Browse by genre"></div>
+</div>
+<div class="row" id="pickbar"><button class="btn main" id="go" disabled>Show my films (0 of 5)</button>
+  <button class="btn" id="member">Start as a random MovieLens member</button><div class="chips" id="chosen" aria-live="polite"></div></div>
+
 <section id="start">
-  <div class="top"><h1>Pick five films you like</h1>
-    <p class="soft">The recommender starts from these and learns from every rating after that.</p>
-    <div class="row"><button class="btn main" id="go" disabled>Show my films (0 of 5)</button>
-      <button class="btn" id="member">Start as a random MovieLens member</button></div></div>
+  <div class="top" style="padding-top:6px"><h1>Pick five films you like</h1>
+    <p class="soft">Choose from these well-known films, or search above for any other. The recommender learns from every rating after that.</p></div>
   <div class="grid" id="picks"></div>
+</section>
+
+<section id="find" hidden>
+  <div class="top"><h1 id="find-title"></h1>
+    <div class="row"><p class="soft" id="find-count"></p><button class="btn" id="find-back"></button></div></div>
+  <div class="news" id="find-news" aria-live="polite" hidden><div><b id="find-news-text"></b><span class="soft" id="find-news-more"></span></div></div>
+  <div class="grid" id="results"></div>
+  <div class="centre"><button class="btn" id="find-more" hidden>Show more films</button></div>
 </section>
 
 <section id="you" hidden>
   <div class="top"><h1>Recommended for you</h1>
-    <div class="row"><div class="find"><input id="search" type="search" placeholder="Rate any film by name" aria-label="Rate any film by name" autocomplete="off"><div id="found" hidden></div></div>
-      <label class="sw"><input type="checkbox" id="learn" checked> Learn from dislikes</label>
+    <div class="row"><label class="sw"><input type="checkbox" id="learn" checked> Learn from dislikes</label>
       <label class="sw"><input type="checkbox" id="lesser"> Show lesser-known films</label>
       <button class="btn" id="restart">Start over</button></div></div>
   <div class="news" aria-live="polite"><div><b id="news-ours"></b><span class="soft" id="news-ours-more"></span></div>
     <div><b id="news-ease"></b><span class="soft" id="news-ease-more"></span></div></div>
   <div class="grid" id="films"></div>
+  <h2 class="section">More for you</h2>
+  <div class="grid" id="more"></div>
   <div class="after">
     <div><h2>What it remembers</h2><p class="soft" id="count"></p><div class="chips" id="likes"></div><div class="chips off" id="dislikes"></div></div>
-    <div><h2>What EASE shows for the same ratings</h2><p class="soft">EASE is the strongest standard recommender in our tests.</p><ol class="plain" id="ease"></ol></div>
+    <div><h2>What EASE shows for the same ratings</h2><p class="soft">EASE is the strongest standard recommender in our tests. This is its top 10.</p><ol class="plain" id="ease"></ol></div>
   </div>
   <p class="note">The catalogue is MovieLens 100K: 1,682 films up to 1998. Your ratings stay in memory on this computer and are never saved. The two switches are optional parts of the model. The accuracy figures in the report are for both switched off.</p>
 </section>
@@ -138,7 +160,7 @@ function poster(film, extra = '') {
   const image = film.image ? `<img class="art" src="${esc(film.image.url)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-film="${esc(film.title)}" data-page="${esc(film.image.page)}" data-author="${esc(film.image.author)}" data-licence="${esc(film.image.licence)}">` : '';
   return `<svg viewBox="0 0 100 125" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="125" fill="${back}"/>${art}<rect y="62" width="100" height="63" fill="${back}" opacity=".78"/></svg>${image}${extra}<h3>${esc(film.title)}</h3><span>${esc(film.year)}</span>`;
 }
-const shape = film => film.image ? (film.image.kind === 'logo' ? ' logo' : ' photo') : '';
+const shape = film => film.image ? (film.image.kind === 'logo' ? ' logo' : ' photo') + (film.image.panel ? ' dark' : '') : '';
 addEventListener('error', event => { // image errors do not bubble, so listen on the way down
   if (!event.target.matches?.('img.art')) return;
   event.target.closest('.poster').classList.remove('logo', 'photo'); event.target.remove(); credits();
@@ -150,7 +172,8 @@ function credits() {
 }
 const stars = (film, lit = 0) => `<div class="stars" role="group" aria-label="Rate ${esc(film.title)}">${[1, 2, 3, 4, 5].map(s => `<button data-film="${film.id}" data-stars="${s}" class="${s <= lit ? 'lit' : ''}" aria-label="${s} star${s > 1 ? 's' : ''}">★</button>`).join('')}</div>`;
 
-let visitor = null, busy = false, chosen = new Set(), timer = null, run = 0;
+let visitor = null, busy = false, chosen = new Map(), minimum = 5, timer = null, run = 0;
+let genre = '', asked = 0, found = [];
 async function call(path, body = {}) {
   $('error').textContent = '';
   try {
@@ -159,19 +182,51 @@ async function call(path, body = {}) {
     return data;
   } catch (problem) { $('error').textContent = problem instanceof TypeError ? 'The demo server is not answering. Is it still running?' : problem.message; return null; }
 }
+const home = () => visitor ? 'you' : 'start';
 function show(view) {
   if (view !== 'replay') halt();
-  for (const id of ['start', 'you', 'replay']) $(id).hidden = id !== view;
-  $('nav-you').toggleAttribute('aria-current', view !== 'replay'); $('nav-replay').toggleAttribute('aria-current', view === 'replay');
+  for (const id of ['start', 'find', 'you', 'replay']) $(id).hidden = id !== view;
+  $('finder').hidden = view === 'replay'; $('pickbar').hidden = Boolean(visitor) || view === 'replay';
+  for (const [tab, on] of [['nav-you', view !== 'replay'], ['nav-replay', view === 'replay']])
+    if (on) $(tab).setAttribute('aria-current', 'page'); else $(tab).removeAttribute('aria-current');
   credits();
-  if (view === 'replay') $('nav-replay').setAttribute('aria-current', 'page'); else $('nav-you').setAttribute('aria-current', 'page');
 }
+
+/* Search and browse */
+function picked() { // the films chosen before the first list exists
+  const left = minimum - chosen.size;
+  $('go').disabled = left > 0; $('go').textContent = left > 0 ? `Show my films (${chosen.size} of ${minimum})` : 'Show my films';
+  $('chosen').innerHTML = [...chosen].map(([id, title]) => `<button data-drop="${id}" aria-label="Remove ${esc(title)}">${esc(title)} ✕</button>`).join('');
+  for (const tile of document.querySelectorAll('.pick, .like')) {
+    const on = chosen.has(+tile.dataset.id); tile.setAttribute('aria-pressed', on);
+    if (tile.classList.contains('like')) tile.textContent = on ? 'Picked' : 'I like this';
+  }
+}
+function toggle(id, title) { chosen.has(id) ? chosen.delete(id) : chosen.set(id, title); picked(); }
+const result = f => `<article class="card${f.stars ? ' done' : ''}" data-card="${f.id}"><div class="poster${shape(f)}">${poster(f, f.stars ? '<span class="tag">Rated</span>' : '')}</div>
+  <p class="why soft">${esc(f.genres.join(', '))}</p>${visitor ? `${stars(f, f.stars || 0)}<button class="no" data-film="${f.id}" data-stars="1">Not for me</button>`
+    : `<button class="no like" data-id="${f.id}" data-title="${esc(f.title)}" aria-pressed="false">I like this</button>`}</article>`;
+async function look(start = 0) {
+  const text = $('search').value.trim(), mine = ++asked;
+  for (const b of $('genres').children) b.setAttribute('aria-pressed', b.dataset.genre === genre);
+  if (!text && !genre) { show(home()); return; }
+  const data = await call('search', { visitor, text, genre, start }); if (!data || mine !== asked) return;
+  found = start ? [...found, ...data.films] : data.films;
+  $('find-title').textContent = text ? `Films matching “${text}”${genre ? ` in ${genre}` : ''}` : `${genre} films`;
+  $('find-count').textContent = data.total ? `${data.total} film${data.total > 1 ? 's' : ''}, best known first.` : 'No film found. The catalogue stops in 1998, so try an older one.';
+  $('find-back').textContent = visitor ? 'Back to my films' : 'Back to the well-known films';
+  $('results').innerHTML = found.map(result).join(''); $('find-more').hidden = found.length >= data.total;
+  if (!start) $('find-news').hidden = true;
+  picked(); show('find');
+}
+function leave() { $('search').value = ''; genre = ''; look(); scrollTo(0, 0); }
 
 /* For you */
 function draw(page, action) {
   const { ours, ease } = page.changes, fresh = new Set(ours.entered);
-  $('films').innerHTML = page.films.map(f => `<article class="card"><div class="poster${shape(f)}">${poster(f, fresh.has(f.id) ? '<span class="tag">New</span>' : '')}</div>
-    <p class="why">${f.lesser_known ? '<b>Something different.</b> ' : ''}${f.because ? `Because you liked <b>${esc(f.because)}</b>` : 'Fits your taste overall'}</p>${stars(f)}<button class="no" data-film="${f.id}" data-stars="1">Not for me</button></article>`).join('');
+  const card = f => `<article class="card"><div class="poster${shape(f)}">${poster(f, fresh.has(f.id) ? '<span class="tag">New</span>' : '')}</div>
+    <p class="why">${f.lesser_known ? '<b>Something different.</b> ' : ''}${f.because ? `Because you liked <b>${esc(f.because)}</b>` : 'Fits your taste overall'}</p>${stars(f)}<button class="no" data-film="${f.id}" data-stars="1">Not for me</button></article>`;
+  $('films').innerHTML = page.films.map(card).join(''); $('more').innerHTML = page.more.map(card).join('');
   const line = (who, c) => c.left.length ? `${who} dropped ${c.left.length} film${c.left.length > 1 ? 's' : ''}` : `${who} dropped nothing`;
   $('news-ours').textContent = action ? `${action} ${line('We', ours)}.` : 'Rate a film, or say it is not for you. The list updates straight away.';
   $('news-ours-more').textContent = (ours.left.length ? `Gone: ${names(ours.left)}. ` : '') + (action ? `New list ready in ${page.milliseconds} ms, without retraining.` : '');
@@ -187,12 +242,21 @@ async function begin(body) {
   if (busy) return; busy = true;
   const page = await call('start', body); busy = false;
   if (!page) return;
-  visitor = page.visitor; $('learn').checked = true; $('lesser').checked = false; draw(page); show('you'); scrollTo(0, 0);
+  visitor = page.visitor; $('search').value = ''; genre = ''; $('learn').checked = true; $('lesser').checked = false; draw(page); look(); scrollTo(0, 0);
 }
 async function rate(button) {
-  if (busy) return; busy = true;
-  const score = +button.dataset.stars, page = await call('rate', { visitor, film: +button.dataset.film, stars: score }); busy = false;
-  if (page) { $('found').hidden = true; $('search').value = ''; draw(page, button.classList.contains('no') ? 'Not for you.' : `${score} star${score > 1 ? 's' : ''}.`); }
+  if (busy || button.closest('.done')) return; busy = true;
+  const film = +button.dataset.film, score = +button.dataset.stars, not = button.classList.contains('no');
+  const page = await call('rate', { visitor, film, stars: score }); busy = false;
+  if (!page) return;
+  const action = not ? 'Not for you.' : `${score} star${score > 1 ? 's' : ''}.`; draw(page, action);
+  if ($('find').hidden) return;
+  // Stay in the search results, so several films can be rated in a row.
+  const rated = found.find(f => f.id === film), spot = document.querySelector(`[data-card="${film}"]`), fresh = page.changes.ours.entered;
+  rated.stars = score; spot.outerHTML = result(rated);
+  $('find-news').hidden = false; $('find-news-text').textContent = `${action} Your top 10 ${fresh.length ? `has ${fresh.length} new film${fresh.length > 1 ? 's' : ''}` : 'stays the same'}.`;
+  $('find-news-more').textContent = fresh.length ? names(page.films.filter(f => fresh.includes(f.id))) : 'Every rating still counts towards what comes next.';
+  credits();
 }
 async function switches() {
   const page = await call('switch', { visitor, learn_from_dislikes: $('learn').checked, lesser_known: $('lesser').checked });
@@ -200,28 +264,28 @@ async function switches() {
 }
 async function setup() {
   const data = await call('films'); if (!data) return;
-  $('picks').innerHTML = data.films.map(f => `<button class="poster pick${shape(f)}" data-id="${f.id}" aria-pressed="false">${poster(f)}</button>`).join('');
-  credits();
-  $('picks').onclick = event => {
-    const tile = event.target.closest('.pick'); if (!tile) return;
-    const id = +tile.dataset.id; chosen.has(id) ? chosen.delete(id) : chosen.add(id);
-    tile.setAttribute('aria-pressed', chosen.has(id)); $('go').disabled = chosen.size < data.minimum;
-    $('go').textContent = chosen.size < data.minimum ? `Show my films (${chosen.size} of ${data.minimum})` : 'Show my films';
-  };
+  minimum = data.minimum;
+  $('genres').innerHTML = data.genres.map(g => `<button data-genre="${esc(g)}" aria-pressed="false">${esc(g)}</button>`).join('');
+  $('picks').innerHTML = data.films.map(f => `<button class="poster pick${shape(f)}" data-id="${f.id}" data-title="${esc(f.title)}" aria-pressed="false">${poster(f)}</button>`).join('');
+  picked(); credits();
 }
-$('go').onclick = () => begin({ likes: [...chosen] }); $('member').onclick = () => begin({ member: true });
-$('films').onclick = $('found').onclick = event => { const b = event.target.closest('button[data-stars]'); if (b) rate(b); };
-$('films').onmouseover = event => { const b = event.target.closest('.stars button'); if (b) for (const s of b.parentNode.children) s.classList.toggle('lit', +s.dataset.stars <= +b.dataset.stars); };
-$('films').onmouseout = event => { const b = event.target.closest('.stars button'); if (b) for (const s of b.parentNode.children) s.classList.remove('lit'); };
+$('picks').onclick = event => { const t = event.target.closest('.pick'); if (t) toggle(+t.dataset.id, t.dataset.title); };
+$('chosen').onclick = event => { const b = event.target.closest('button'); if (b) toggle(+b.dataset.drop); };
+$('genres').onclick = event => { const b = event.target.closest('button'); if (b) { genre = genre === b.dataset.genre ? '' : b.dataset.genre; look(); } };
+$('find-back').onclick = leave; $('find-more').onclick = () => look(found.length);
+$('go').onclick = () => begin({ likes: [...chosen.keys()] }); $('member').onclick = () => begin({ member: true });
+for (const id of ['films', 'more', 'results']) {
+  $(id).onclick = event => {
+    const b = event.target.closest('button'); if (!b) return;
+    if (b.classList.contains('like')) toggle(+b.dataset.id, b.dataset.title); else if (b.dataset.stars) rate(b);
+  };
+  const light = (event, on) => { const b = event.target.closest('.stars button'); if (b && !b.closest('.done')) for (const s of b.parentNode.children) s.classList.toggle('lit', on && +s.dataset.stars <= +b.dataset.stars); };
+  $(id).onmouseover = event => light(event, true); $(id).onmouseout = event => light(event, false);
+}
 $('learn').onchange = $('lesser').onchange = switches;
-$('restart').onclick = () => { visitor = null; chosen = new Set(); for (const t of document.querySelectorAll('.pick')) t.setAttribute('aria-pressed', false); $('go').disabled = true; $('go').textContent = 'Show my films (0 of 5)'; show('start'); };
-let typing; $('search').oninput = () => { clearTimeout(typing); typing = setTimeout(async () => {
-  const text = $('search').value, data = text.trim().length > 1 ? await call('search', { visitor, text }) : { films: [] };
-  if (!data || text !== $('search').value) return;
-  $('found').hidden = text.trim().length < 2;
-  $('found').innerHTML = data.films.map(f => `<div><span>${esc(f.title)} <span class="soft">${esc(f.year)}</span></span>${stars(f)}</div>`).join('') || '<div>No film with that name</div>';
-}, 150); };
-$('search').onkeydown = event => { if (event.key === 'Escape') $('found').hidden = true; };
+$('restart').onclick = () => { visitor = null; chosen = new Map(); $('search').value = ''; genre = ''; picked(); look(); scrollTo(0, 0); };
+let typing; $('search').oninput = () => { clearTimeout(typing); typing = setTimeout(look, 180); };
+$('search').onkeydown = event => { if (event.key === 'Escape') leave(); };
 
 /* Replay */
 const WHO = [['ours', 'CognitiveRec'], ['ease', 'EASE'], ['popular', 'Most popular films']];
@@ -259,7 +323,7 @@ async function many() {
   $('gap').textContent = `Difference to EASE: ${sign(gap.points)} points, with a 95% range of ${sign(gap.low)} to ${sign(gap.high)}. ` + (gap.low > 0 ? 'That is a clear lead for these people.' : gap.high < 0 ? 'EASE is clearly ahead for these people.' : 'With 100 people, the range still includes no difference.') + ' Over all 943 people it is +1.8 points (+1.1 to +2.5).';
 }
 $('one').onclick = one; $('many').onclick = many;
-$('nav-you').onclick = () => show(visitor ? 'you' : 'start'); $('nav-replay').onclick = () => show('replay');
+$('nav-you').onclick = leave; $('nav-replay').onclick = () => show('replay');
 setup();
 }
 </script>

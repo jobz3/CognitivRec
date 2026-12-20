@@ -68,6 +68,14 @@ four test cells, per-user metrics and paired accuracy effects. Use
 PNG figures from completed runs. The project report lists the canonical figure bundle and
 provides captions.
 
+## User study
+
+Offline data cannot show how people react to exploration. `uv run python -m cognitiverec.study serve` starts a small local web study. Participants rate films, then see lists that mix Model C's top films with randomly drawn exploration films, and every shown film is logged with its selection probability. [`STUDY.md`](STUDY.md) describes the design, the analysis and what to check before inviting participants.
+
+## Live demo
+
+`uv run python -m cognitiverec.demo` starts a small film service at http://127.0.0.1:8010, run by the real Model C. Pick five films, then search or browse by genre to rate any of the 1,682 films, or press "Not for me". The list updates at once, next to what EASE would show. The "Does it work?" page replays the later ratings of random MovieLens users and counts how often their next film was already in the top 10. It saves nothing. Film images load live from Wikimedia Commons when a free one exists, and the other posters are drawn. Without internet, or with `--no-images`, every poster is drawn and everything else works. Settings are in `configs/demo.yaml`.
+
 ## Who owns what
 
 | Area | Files | Owner |

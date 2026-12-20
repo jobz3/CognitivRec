@@ -78,6 +78,7 @@ def genre_similarity(item_genres: np.ndarray) -> np.ndarray:
 def _user_copy(model: Recommender, user: int) -> dict:
     """Copy the one user's state that `observe` can change, so a click can be undone."""
     names = ("profiles", "user_means", "user_vecs", "u_lt", "memory", "dislikes", "alpha")
+    names += ("likes", "trace")
     state = {name: copy.copy(getattr(model, name)[user]) for name in names if hasattr(model, name)}
     if hasattr(model, "seen"):
         state["seen"] = set(model.seen[user])
