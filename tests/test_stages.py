@@ -165,7 +165,7 @@ def test_stage3_compares_models_on_paired_users(overrides, dataset):
     run_tuning_stages(overrides, dataset)
     output = stage3_trust.run(stage_config("stage3_trust", overrides), dataset)
     comparisons = output.tables["comparisons"]
-    assert set(comparisons["metric"]) == {"ndcg", "replay_ndcg", "replay_gain"}
+    assert set(comparisons["metric"]) == {"ndcg", "ndcg_debiased", "replay_ndcg", "replay_gain"}
     assert (comparisons["paired_users"] > 0).all()
     assert "D: Cognitive + UCB" in comparisons["model"].tolist()
     assert "C: Cognitive" in comparisons["compared_with"].tolist()

@@ -223,6 +223,8 @@ __marimo__/
 # Local datasets, experiment outputs and machine-specific cache.
 /data/
 /results/
+# Participant responses from the user study. Never commit them.
+/study_data/
 /.uv-cache/
 
 # Keep the project documentation alongside the source and runnable notebook.
@@ -230,3 +232,5 @@ __marimo__/
 !/README.md
 !/PROJECT_REPORT.md
 !/story.md
+!/STUDY.md
+!/TUTOR_BRIEFING.md

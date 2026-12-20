@@ -22,7 +22,12 @@ from cognitiverec.data import Dataset, Split, chronological_split, load_movielen
 from cognitiverec.data.movielens import FILES
 from cognitiverec.evaluation.explainability import evaluate_fidelity
 from cognitiverec.evaluation.fairness import fairness_report
-from cognitiverec.evaluation.protocol import Phase, RankingRun, evaluate_ranking
+from cognitiverec.evaluation.protocol import (
+    ColdStartFallback,
+    Phase,
+    RankingRun,
+    evaluate_ranking,
+)
 from cognitiverec.evaluation.reliability import (
     evaluate_cold_start,
     evaluate_noise,
@@ -31,9 +36,9 @@ from cognitiverec.evaluation.reliability import (
     evaluate_stability,
 )
 from cognitiverec.evaluation.stats import bootstrap_ci
-from cognitiverec.models import Recommender, build_model
+from cognitiverec.models import Popularity, Recommender, build_model
 
-QUALITY_METRICS = ("precision", "recall", "ndcg", "novelty", "diversity")
+QUALITY_METRICS = ("precision", "recall", "ndcg", "ndcg_debiased", "novelty", "diversity")
 
 # Which result columns belong to which research question.
 REPORT_GROUPS = {
@@ -56,6 +61,12 @@ REPORT_GROUPS = {
         "top1_change_other_pct",
         "score_rises_pct",
         "kendall_tau",
+    ),
+    "Every user (cold users served by Popularity)": (
+        "all_users_ndcg",
+        "all_users_ndcg_debiased",
+        "all_users",
+        "cold_users",
     ),
     "RQ4 reliability": (
         "replay_ndcg",
@@ -274,6 +285,7 @@ def ranking_and_replay(
     metrics["replay_users"] = len(replay)
     metrics["drift_ndcg"] = float(replay.loc[replay["observed_drift"], "ndcg"].mean())
     metrics["no_drift_ndcg"] = float(replay.loc[~replay["observed_drift"], "ndcg"].mean())
+    metrics.update(all_users_summary(model, phase, k, seed))
 
     replay = replay.assign(replay_gain=replay["ndcg"] - replay["frozen_ndcg"])
     per_user = run.per_user.merge(
@@ -282,6 +294,27 @@ def ranking_and_replay(
         how="left",
     )
     return metrics, per_user.assign(seed=seed)
+
+
+def all_users_summary(model: Recommender, phase: Phase, k: int, seed: int) -> dict[str, float]:
+    """Score every user in the target window, serving users without history by Popularity.
+
+    The global split ranks only users with earlier history. A live service must also answer
+    new users, so this reports what each model achieves over everyone, with one shared
+    fallback. Returns an empty dict when no users were dropped (for example the per-user split).
+    """
+    everyone = phase.with_cold_users()
+    if everyone is None:
+        return {}
+    fallback = Popularity().fit(phase.history, phase.n_users, phase.n_items)
+    served = ColdStartFallback(model, fallback, set(phase.seen))
+    run = evaluate_ranking(served, everyone, k, np.random.default_rng(seed))
+    return {
+        "all_users_ndcg": float(run.per_user["ndcg"].mean()),
+        "all_users_ndcg_debiased": float(run.per_user["ndcg_debiased"].mean()),
+        "all_users": int(len(run.per_user)),
+        "cold_users": int((~run.per_user["user"].isin(phase.seen)).sum()),
+    }
 
 
 def reliability_stress(
@@ -363,7 +396,7 @@ def paired_comparisons(
     per_user: pd.DataFrame,
     reference: str,
     extra_pairs: Iterable[Iterable[str]] = (),
-    metrics: Iterable[str] = ("ndcg", "replay_ndcg", "replay_gain"),
+    metrics: Iterable[str] = ("ndcg", "ndcg_debiased", "replay_ndcg", "replay_gain"),
 ) -> pd.DataFrame:
     """Compare models user by user, with bootstrap intervals over users.
 

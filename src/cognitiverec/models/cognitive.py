@@ -15,6 +15,17 @@ user's last rating, the short-term weight drops to `alpha_after_break`. The harn
 request time through `set_request_time`; it is the clock time when recommendations are served, not
 anything about what the user rates next.
 
+With `dislike_weight > 0` a second buffer holds the user's last films rated 2 stars or lower. Each
+candidate loses score in proportion to its similarity to the dislikes it most resembles, so one
+dislike takes effect on the next list without refitting. It is off by default.
+
+With `detect_shift=True`, surprise decides when the user's taste has changed. A liked film is
+surprising when the long-term profile did not rank it highly. Surprise alone cannot separate a new
+taste from random noise, so the model also checks whether the surprising films resemble each other.
+Until they do, they wait outside both memories, so odd clicks leave the old taste untouched. Once
+they do, the new taste gets up to `shift_share` of the places in the list and the old taste keeps
+the rest. This replaces the RPE gate, which reacted to the size of a surprise alone. Off by default.
+
 PROJECT_REPORT.md describes the experimental rationale.
 """
 
@@ -27,6 +38,9 @@ from cognitiverec.models.base import Recommender
 from cognitiverec.models.exploration import ExposureTracker, ucb_bonus
 from cognitiverec.models.latent import rating_to_reward, unit_rows, unit_vector
 from cognitiverec.models.svd import EMBEDDINGS, item_vectors
+
+DISLIKED_RATING = 2.0  # ratings at or below this enter the dislike buffer
+DISLIKE_TEMPERATURE = 0.1  # low, so a candidate answers to the dislike it most resembles
 
 
 class CognitiveRecommender(Recommender):
@@ -62,6 +76,14 @@ class CognitiveRecommender(Recommender):
         positive_threshold: float = 4.0,
         exploration_beta: float = 0.0,
         exploration_top_n: int | None = None,
+        dislike_weight: float = 0.0,
+        dislike_memory_size: int = 6,
+        detect_shift: bool = False,
+        shift_window: int = 8,
+        shift_expected: float = 0.9,
+        shift_threshold: float = 1.5,
+        shift_ramp: float = 1.0,
+        shift_share: float = 0.5,
         normalize_embeddings: bool = True,
         use_short_term: bool = True,
         use_rpe: bool = True,
@@ -75,6 +97,12 @@ class CognitiveRecommender(Recommender):
             raise ValueError("norm_damping must lie in [0, 1].")
         if exploration_top_n is not None and exploration_top_n < 1:
             raise ValueError("exploration_top_n must be positive or None.")
+        if dislike_weight < 0.0 or dislike_memory_size < 1:
+            raise ValueError("dislike_weight must be >= 0 and dislike_memory_size positive.")
+        if shift_window < 2 or not 0.0 <= shift_expected <= 1.0 or shift_ramp <= 0.0:
+            raise ValueError("shift_window must be >= 2, shift_expected in [0, 1], shift_ramp > 0.")
+        if not 0.0 < shift_share < 1.0:
+            raise ValueError("shift_share must lie strictly between 0 and 1.")
         self.n_factors = n_factors
         self.embedding = embedding
         self.norm_damping = norm_damping
@@ -94,6 +122,14 @@ class CognitiveRecommender(Recommender):
         self.positive_threshold = positive_threshold
         self.exploration_beta = exploration_beta
         self.exploration_top_n = exploration_top_n
+        self.dislike_weight = dislike_weight
+        self.dislike_memory_size = dislike_memory_size
+        self.detect_shift = detect_shift
+        self.shift_window = shift_window
+        self.shift_expected = shift_expected
+        self.shift_threshold = shift_threshold
+        self.shift_ramp = shift_ramp
+        self.shift_share = shift_share
         self.normalize_embeddings = normalize_embeddings
         self.use_short_term = use_short_term
         self.use_rpe = use_rpe
@@ -116,6 +152,8 @@ class CognitiveRecommender(Recommender):
             self.u_lt[user] = unit_vector(weighted.mean(axis=0))
             positives = items[ratings >= self.positive_threshold]
             self.memory[user] = [int(item) for item in positives[-self.memory_size :]]
+            disliked = items[ratings <= DISLIKED_RATING]
+            self.dislikes[user] = [int(item) for item in disliked[-self.dislike_memory_size :]]
             self.seen[user] = set(items.tolist())
             self.last_time[user] = float(group["timestamp"].max())
 
@@ -126,6 +164,8 @@ class CognitiveRecommender(Recommender):
         self._candidates = candidate_vectors
         self.u_lt = np.zeros((n_users, candidate_vectors.shape[1]), dtype=np.float64)
         self.memory: list[list[int]] = [[] for _ in range(n_users)]
+        self.dislikes: list[list[int]] = [[] for _ in range(n_users)]
+        self.surprising: list[set[int]] = [set() for _ in range(n_users)]
         self.alpha = np.full(n_users, self.base_alpha, dtype=np.float64)
         self.seen: dict[int, set[int]] = {}
         self.last_time: dict[int, float] = {}
@@ -135,14 +175,33 @@ class CognitiveRecommender(Recommender):
         """Record when `user` is being served, so short-term memory can be time-gated."""
         self.request_time[user] = float(timestamp)
 
+    def _after_break(self, user: int) -> bool:
+        if user not in self.request_time:
+            return False
+        gap = self.request_time[user] - self.last_time.get(user, -np.inf)
+        return gap > self.break_seconds
+
     def _effective_alpha(self, user: int) -> float:
         """Return the short-term weight, lowered when the request comes after a break."""
-        if self.alpha_after_break is None or user not in self.request_time:
+        if self.alpha_after_break is None or not self._after_break(user):
             return float(self.alpha[user])
-        gap = self.request_time[user] - self.last_time.get(user, -np.inf)
-        return (
-            float(self.alpha_after_break) if gap > self.break_seconds else float(self.alpha[user])
-        )
+        return float(self.alpha_after_break)
+
+    def shift_confidence(self, user: int, memory: list[int]) -> tuple[float, list[int]]:
+        """Return how sure the model is that taste changed, in [0, 1], and the films behind it.
+
+        Each pair of surprising films is scored by how highly one ranks among all films by
+        similarity to the other, which averages 0.5 for unrelated films. The z-score of that
+        average grows with both the fit and the number of pairs. Genres are never used.
+        """
+        fresh = [item for item in memory[-self.shift_window :] if item in self.surprising[user]]
+        if not self.detect_shift or len(fresh) < 2 or self._after_break(user):
+            return 0.0, fresh
+        similarities = self._unit[fresh] @ self._unit.T
+        ranks = np.stack([(row[:, None] < row[fresh]).mean(axis=0) for row in similarities])
+        pairs = (0.5 * (ranks + ranks.T))[np.triu_indices(len(fresh), 1)]
+        z = (pairs.mean() - 0.5) * np.sqrt(12 * len(pairs))
+        return float(np.clip((z - self.shift_threshold) / self.shift_ramp, 0.0, 1.0)), fresh
 
     def _attention(self, similarities: np.ndarray) -> np.ndarray:
         """Return attention weights over memory for each candidate, shape (M, candidates).
@@ -178,6 +237,7 @@ class CognitiveRecommender(Recommender):
         self, user: int, memory: list[int], candidates: np.ndarray | None = None
     ) -> np.ndarray:
         """Return r_hat for each candidate. With no usable memory this is long-term only."""
+        memory = [item for item in memory if item not in self.surprising[user]]
         targets = self._candidates if candidates is None else self._candidates[candidates]
         long_term = targets @ self.u_lt[user]
         if not self.use_short_term or not memory:
@@ -185,6 +245,54 @@ class CognitiveRecommender(Recommender):
         _, short_term = self._short_term(memory, candidates)
         alpha = self._effective_alpha(user)
         return (1.0 - alpha) * long_term + alpha * short_term
+
+    def _share_list(self, user: int, memory: list[int], usual: np.ndarray) -> np.ndarray:
+        """Give a suspected new taste its share of the places, best films of each taste first.
+
+        Places are shared rather than scores because the two tastes' scores are not comparable.
+        Films keep the usual score of the place they land on, so the result stays in score units.
+        """
+        confidence, fresh = self.shift_confidence(user, memory)
+        if confidence == 0.0:
+            return usual
+        share = confidence * self.shift_share
+        unseen = np.ones(len(usual), dtype=bool)
+        unseen[list(self.seen.get(user, ()))] = False
+        films = np.flatnonzero(unseen)
+        new = self._short_term(fresh)[1] - self._avoidance(user)
+
+        def places(scores: np.ndarray) -> np.ndarray:
+            rank = np.empty(len(films))
+            rank[np.argsort(-scores[films], kind="stable")] = np.arange(1, len(films) + 1)
+            return rank
+
+        order = np.argsort(
+            np.minimum(places(usual) / (1.0 - share), places(new) / share), kind="stable"
+        )
+        shared = usual.copy()
+        shared[films[order]] = np.sort(usual[films])[::-1]
+        return shared
+
+    def _reward(self, user: int, memory: list[int]) -> np.ndarray:
+        """Return everything but the exploration bonus, for every film."""
+        usual = self._expected_reward(user, memory) - self._avoidance(user)
+        return self._share_list(user, memory, usual)
+
+    def _avoidance(self, user: int) -> np.ndarray | float:
+        """Return the penalty for resembling the user's recent dislikes.
+
+        The penalty is dislike_weight * max(0, sum_d a_d cos(d, i)) * ||c_i||. Scaling by the
+        candidate's length keeps it in the same units as the reward.
+        """
+        disliked = self.dislikes[user]
+        if self.dislike_weight <= 0.0 or not disliked:
+            return 0.0
+        similarities = self._unit[disliked] @ self._unit.T
+        logits = similarities / DISLIKE_TEMPERATURE
+        weights = np.exp(logits - logits.max(axis=0, keepdims=True))
+        weights /= weights.sum(axis=0, keepdims=True)
+        closeness = np.maximum((weights * similarities).sum(axis=0), 0.0)
+        return self.dislike_weight * closeness * np.linalg.norm(self._candidates, axis=1)
 
     def _bonus(self) -> np.ndarray | float:
         if self.exploration_beta <= 0.0:
@@ -205,7 +313,7 @@ class CognitiveRecommender(Recommender):
         return restricted
 
     def score(self, user: int) -> np.ndarray:
-        reward = self._expected_reward(user, self.memory[user])
+        reward = self._reward(user, self.memory[user])
         return reward + self._user_bonus(user, reward)
 
     def observe(self, user: int, item: int, rating: float, timestamp: float) -> None:
@@ -227,16 +335,28 @@ class CognitiveRecommender(Recommender):
                 user
             ] + self.rpe_smoothing * target
 
+        if timestamp - self.last_time.get(user, -np.inf) > self.break_seconds:
+            self.surprising[user] = set()  # a new sitting starts with no suspected change
+        if rating >= self.positive_threshold:
+            expected = self._unit @ self.u_lt[user]
+            if self.detect_shift and (expected < expected[item]).mean() < self.shift_expected:
+                self.surprising[user] = self.surprising[user] | {int(item)}
+
         self.seen.setdefault(user, set()).add(int(item))
         self.last_time[user] = float(timestamp)
         if rating >= self.positive_threshold:
             buffer = self.memory[user]
             buffer.append(int(item))
             del buffer[: -self.memory_size]
+        elif rating <= DISLIKED_RATING:
+            buffer = self.dislikes[user]
+            buffer.append(int(item))
+            del buffer[: -self.dislike_memory_size]
 
-        consolidated = (1.0 - self.lt_rate) * self.u_lt[user] + self.lt_rate * reward * self._unit[
-            item
-        ]
+        rate = self.lt_rate
+        if int(item) in self.surprising[user]:
+            rate *= self.shift_confidence(user, self.memory[user])[0]
+        consolidated = (1.0 - rate) * self.u_lt[user] + rate * reward * self._unit[item]
         self.u_lt[user] = unit_vector(consolidated)
 
     def record_impression(self, items: np.ndarray) -> None:
@@ -247,23 +367,43 @@ class CognitiveRecommender(Recommender):
 
     def score_components(self, user: int, item: int) -> dict[str, float]:
         """Decompose the displayed score into its actual additive components."""
+        memory = self.memory[user]
         long_term = float(self._candidates[item] @ self.u_lt[user])
-        reward = float(self._expected_reward(user, self.memory[user], np.array([item]))[0])
-        if self.use_short_term and self.memory[user]:
+        expected = float(self._expected_reward(user, memory, np.array([item]))[0])
+        if self.use_short_term and any(entry not in self.surprising[user] for entry in memory):
             long_term *= 1.0 - self._effective_alpha(user)
-        bonus = self._user_bonus(user, self._expected_reward(user, self.memory[user]))
+        avoidance = self._avoidance(user)
+        penalty = float(avoidance[item]) if isinstance(avoidance, np.ndarray) else 0.0
+        reward = self._reward(user, memory)
+        bonus = self._user_bonus(user, reward)
         return {
             "long_term": long_term,
-            "short_term": reward - long_term,
+            "short_term": expected - long_term,
+            "avoidance": -penalty,
+            "new_taste": float(reward[item]) - (expected - penalty),
             "exploration": float(bonus[item]) if isinstance(bonus, np.ndarray) else float(bonus),
         }
 
     def attributions(self, user: int, item: int) -> np.ndarray:
-        """Return attention over memory for `item`; empty when short-term memory is off."""
+        """Return attention over memory for `item`; empty when short-term memory is off.
+
+        Films held back as surprising get no weight until the model suspects a change.
+        """
         memory = self.memory[user]
         if not self.use_short_term or not memory:
             return np.empty(0)
-        return self._short_term(memory, np.array([item]))[0][:, 0]
+        target = np.array([item])
+        confidence, fresh = self.shift_confidence(user, memory)
+        share = confidence * self.shift_share
+        held = np.array([entry in self.surprising[user] for entry in memory])
+        weights = np.zeros(len(memory))
+        if not held.all():
+            settled = [entry for entry in memory if entry not in self.surprising[user]]
+            weights[~held] = (1.0 - share) * self._short_term(settled, target)[0][:, 0]
+        if share > 0.0:
+            recent = held & (np.arange(len(memory)) >= len(memory) - self.shift_window)
+            weights[recent] = share * self._short_term(fresh, target)[0][:, 0]
+        return weights / weights.sum() if weights.sum() > 0.0 else weights
 
     def score_without(self, user: int, entry: int) -> np.ndarray:
         """Score as if one memory entry were absent; remaining lags are recomputed.
@@ -272,8 +412,8 @@ class CognitiveRecommender(Recommender):
         """
         memory = self.memory[user]
         # The bonus stays as it was at the actual decision, so only the memory changes.
-        bonus = self._user_bonus(user, self._expected_reward(user, memory))
-        return self._expected_reward(user, memory[:entry] + memory[entry + 1 :]) + bonus
+        bonus = self._user_bonus(user, self._reward(user, memory))
+        return self._reward(user, memory[:entry] + memory[entry + 1 :]) + bonus
 
     def memory_diagnostics(self, user: int, exclude: np.ndarray) -> dict[str, float] | None:
         """Measure whether memory reaches the ranking. None when the user has no memory."""

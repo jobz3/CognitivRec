@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Film Recommendation Study</title>
+<style>
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --ink: #1b2230; --muted: #5b6575; --line: #d9dde4;
+  --accent: #1f5bb5; --accent-ink: #ffffff; --chosen: #e5eefb; --warn: #9a3b2f;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #12161d; --surface: #1a202a; --ink: #e9edf3; --muted: #a2acba; --line: #2e3744;
+          --accent: #7aa9f0; --accent-ink: #0f1622; --chosen: #22324a; --warn: #f0998d; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.5; }
+main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 1.6rem; margin: 0 0 8px; }
+h2 { font-size: 1.2rem; margin: 24px 0 8px; }
+p { margin: 0 0 12px; }
+.muted { color: var(--muted); font-size: 0.92rem; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 20px; }
+.film { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px;
+        display: grid; gap: 8px; }
+.films { display: grid; gap: 12px; margin: 16px 0; }
+.title { font-weight: 600; }
+.genres { color: var(--muted); font-size: 0.88rem; }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.choices button { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px;
+                  padding: 6px 10px; font: inherit; font-size: 0.9rem; cursor: pointer; }
+.choices button[aria-pressed="true"] { background: var(--chosen); border-color: var(--accent); }
+.primary { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 6px; padding: 10px 18px;
+           font: inherit; font-weight: 600; cursor: pointer; }
+.primary:disabled { opacity: 0.45; cursor: not-allowed; }
+.error { color: var(--warn); margin-top: 8px; min-height: 1.5em; }
+.code { font-family: ui-monospace, Menlo, monospace; font-size: 1.3rem; letter-spacing: 0.08em; }
+label { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main id="app">
+  <section class="panel" id="consent">
+    <h1>Film recommendation study</h1>
+    <p>This study is part of a university course project on recommender systems (Group E, Human Centred
+      Applications and Technologies, Otto von Guericke University Magdeburg). It takes about 10 minutes.</p>
+    <p>You will first rate some films you have seen. Then you will see three short lists of film
+      suggestions and say, for each film, whether you have watched it and whether it interests you.</p>
+    <p><strong>What we store:</strong> your answers and a random participant code. We do not ask for your
+      name, e-mail or any other personal details, and we do not record your IP address. You can stop at any
+      time. Quote your participant code to the project team to have your answers deleted.</p>
+    <label><input type="checkbox" id="agree"> I have read this and agree to take part.</label>
+    <button class="primary" id="start" disabled>Start</button>
+    <p class="error" id="consent-error" role="alert"></p>
+  </section>
+
+  <section id="onboarding" hidden>
+    <h1>Rate films you have seen</h1>
+    <p class="muted">Give a score from 1 (did not like) to 5 (loved it) to every film you have seen.
+      Skip the others. Please rate at least <span id="min-ratings">10</span>.</p>
+    <div class="films" id="onboarding-films"></div>
+    <button class="primary" id="onboarding-done" disabled>Show my suggestions</button>
+    <span class="muted" id="rated-count"></span>
+    <p class="error" id="onboarding-error" role="alert"></p>
+  </section>
+
+  <section id="round" hidden>
+    <h1 id="round-title">Your suggestions</h1>
+    <p class="muted">For each film, choose the answer that fits best. All films need an answer.</p>
+    <div class="films" id="round-films"></div>
+    <button class="primary" id="round-done" disabled>Continue</button>
+    <p class="error" id="round-error" role="alert"></p>
+  </section>
+
+  <section class="panel" id="done" hidden>
+    <h1>Thank you</h1>
+    <p>Your answers have been saved. Your participant code is:</p>
+    <p class="code" id="participant-code"></p>
+    <p class="muted">Keep this code if you may want your answers deleted later.</p>
+  </section>
+</main>
+<script>
+(function () {
+  "use strict";
+  const state = { participant: null, ratings: {}, responses: {}, minRatings: 10 };
+  const $ = (id) => document.getElementById(id);
+
+  async function post(path, body) {
+    const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
+                                         body: JSON.stringify(body) });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Something went wrong. Please try again.");
+    return payload;
+  }
+
+  function show(id) {
+    for (const section of ["consent", "onboarding", "round", "done"]) $(section).hidden = section !== id;
+    window.scrollTo(0, 0);
+  }
+
+  function filmCard(film, options, onChoose) {
+    const card = document.createElement("div");
+    card.className = "film";
+    const title = document.createElement("div");
+    title.className = "title";
+    title.textContent = film.title;
+    const genres = document.createElement("div");
+    genres.className = "genres";
+    genres.textContent = film.genres.join(", ");
+    const choices = document.createElement("div");
+    choices.className = "choices";
+    choices.setAttribute("role", "group");
+    choices.setAttribute("aria-label", "Answer for " + film.title);
+    for (const [value, label] of options) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.setAttribute("aria-pressed", "false");
+      button.addEventListener("click", () => {
+        const pressed = button.getAttribute("aria-pressed") === "true";
+        for (const other of choices.children) other.setAttribute("aria-pressed", "false");
+        button.setAttribute("aria-pressed", pressed ? "false" : "true");
+        onChoose(pressed ? null : value);
+      });
+      choices.appendChild(button);
+    }
+    card.append(title, genres, choices);
+    return card;
+  }
+
+  $("agree").addEventListener("change", () => { $("start").disabled = !$("agree").checked; });
+
+  $("start").addEventListener("click", async () => {
+    $("start").disabled = true;
+    try {
+      const data = await post("/api/start", { consent: true });
+      state.participant = data.participant;
+      state.minRatings = data.min_ratings;
+      $("min-ratings").textContent = data.min_ratings;
+      const list = $("onboarding-films");
+      list.replaceChildren();
+      const options = data.scores.map((score) => [score, String(score)]);
+      for (const film of data.films) {
+        list.appendChild(filmCard(film, options, (value) => {
+          if (value === null) delete state.ratings[film.item]; else state.ratings[film.item] = value;
+          const count = Object.keys(state.ratings).length;
+          $("rated-count").textContent = count + " rated";
+          $("onboarding-done").disabled = count < state.minRatings;
+        }));
+      }
+      show("onboarding");
+    } catch (error) {
+      $("consent-error").textContent = error.message;
+      $("start").disabled = false;
+    }
+  });
+
+  function showRound(data) {
+    if (data.done) {
+      $("participant-code").textContent = data.participant;
+      show("done");
+      return;
+    }
+    state.responses = {};
+    $("round-title").textContent = "Suggestions " + data.round + " of " + data.rounds;
+    const list = $("round-films");
+    list.replaceChildren();
+    const options = Object.entries(data.responses);
+    for (const film of data.films) {
+      list.appendChild(filmCard(film, options, (value) => {
+        if (value === null) delete state.responses[film.item]; else state.responses[film.item] = value;
+        $("round-done").disabled = Object.keys(state.responses).length < data.films.length;
+      }));
+    }
+    $("round-done").disabled = true;
+    show("round");
+  }
+
+  $("onboarding-done").addEventListener("click", async () => {
+    $("onboarding-done").disabled = true;
+    $("onboarding-error").textContent = "Finding suggestions for you…";
+    try {
+      const data = await post("/api/onboarding", { participant: state.participant, ratings: state.ratings });
+      $("onboarding-error").textContent = "";
+      showRound(data);
+    } catch (error) {
+      $("onboarding-error").textContent = error.message;
+      $("onboarding-done").disabled = false;
+    }
+  });
+
+  $("round-done").addEventListener("click", async () => {
+    $("round-done").disabled = true;
+    try {
+      showRound(await post("/api/feedback", { participant: state.participant, responses: state.responses }));
+    } catch (error) {
+      $("round-error").textContent = error.message;
+      $("round-done").disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>
