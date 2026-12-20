@@ -1,0 +1,21 @@
+# Settings for the live demo. Model C uses the values tuned on the per-user split (13 December
+# 2026), because a visitor rates films in one sitting, which is what that split tests. They are
+# copied here because results/per_user/tuned is not in git.
+model_c:
+  alpha_after_break: 0.0
+  attention_temperature: 1.0
+  base_alpha: 0.55
+  decay_lambda: 0.15
+  embedding: pure
+  lt_rate: 0.05
+  memory_size: 24
+  n_factors: 32
+  norm_damping: 0.25
+  normalize_embeddings: false
+  positive_threshold: 4.0
+  use_rpe: false
+exploration_beta: 1.4083243226575264 # Model D's bonus, behind a switch
+exploration_top_n: 50
+dislike_weight: 0.2 # from the dislike study, behind a switch
+dislike_memory_size: 6
+ease_regularization: 200.0

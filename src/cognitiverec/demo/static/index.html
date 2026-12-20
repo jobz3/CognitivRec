@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CognitiveRec</title>
+<style>
+:root { color-scheme: light dark; --bg: #fff; --ink: #17130f; --soft: #655d55; --line: #ddd6cf; --panel: #f3efeb;
+  --red: #c8102e; --on-red: #fff; --new: #ffd23f; --ease: #8b8178; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14110f; --ink: #f6f1ec; --soft: #b3a99f; --line: #3a342f;
+  --panel: #211d1a; --red: #ff4d5e; --on-red: #1a0508; --ease: #93897f; } }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+h1, h2, h3, .big { font-weight: 800; line-height: 1.1; letter-spacing: -0.01em; margin: 0; }
+h1 { font-size: clamp(30px, 4.4vw, 44px); } h2 { font-size: 22px; }
+p { margin: 0; } .soft { color: var(--soft); }
+header, main { padding: 0 max(4vw, 16px); } main { max-width: 1480px; margin: 0 auto; padding-bottom: 56px; }
+header { background: var(--red); color: var(--on-red); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px; }
+header strong { font-size: 21px; font-weight: 800; padding: 14px 0; margin-right: auto; }
+header button { background: none; border: 0; color: inherit; font: 600 16px inherit; font-family: inherit; min-height: 52px; padding: 0 4px;
+  border-bottom: 4px solid transparent; cursor: pointer; } header button[aria-current="page"] { border-color: currentColor; }
+button, input { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.btn { min-height: 46px; padding: 8px 20px; border-radius: 4px; border: 2px solid var(--ink); background: none; font-weight: 600; cursor: pointer; }
+.btn.main { background: var(--ink); color: var(--bg); } .btn:disabled { opacity: .4; cursor: default; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.top { padding: 30px 0 18px; display: grid; gap: 10px; }
+.grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px 18px; }
+.poster { position: relative; aspect-ratio: 4 / 5; border-radius: 4px; overflow: hidden; color: #fff; display: flex; flex-direction: column;
+  justify-content: flex-end; padding: 14px; width: 100%; text-align: left; border: 0; }
+.poster svg { position: absolute; inset: 0; width: 100%; height: 100%; } .poster > :not(svg) { position: relative; }
+.poster h3 { font-size: clamp(17px, 1.55vw, 23px); overflow-wrap: anywhere; text-shadow: 0 1px 8px rgb(0 0 0 / .45); }
+.poster span { font-size: 14px; font-weight: 600; text-shadow: 0 1px 6px rgb(0 0 0 / .5); }
+.poster img.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.poster.logo img.art { height: 60%; object-fit: contain; background: #fff; padding: 9%; }
+.poster.photo::after { content: ""; position: absolute; inset: 45% 0 0; background: linear-gradient(transparent, rgb(0 0 0 / .82)); }
+.poster.photo > h3, .poster.photo > span { z-index: 1; }
+footer { max-width: 1480px; margin: 0 auto; padding: 0 max(4vw, 16px) 40px; font-size: 14px; color: var(--soft); }
+footer summary { cursor: pointer; min-height: 32px; } footer ul { margin: 6px 0 0; padding-left: 1.2em; columns: 2; } footer a { color: inherit; }
+.tag { position: absolute !important; top: 10px; left: 10px; background: var(--new); color: #17130f; padding: 2px 9px; border-radius: 3px; text-shadow: none !important; }
+.card { display: flex; flex-direction: column; gap: 8px; } .why { font-size: 14.5px; min-height: 3em; }
+.stars { display: flex; border: 1px solid var(--line); border-radius: 4px; margin-top: auto; }
+.stars button { flex: 1; min-height: 42px; border: 0; background: none; font-size: 20px; color: var(--soft); cursor: pointer; padding: 0; }
+.stars button.lit { color: var(--red); }
+.no { min-height: 42px; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; font-weight: 600; font-size: 15px; }
+.no:hover { border-color: var(--ink); }
+.pick { padding: 12px; aspect-ratio: 1; cursor: pointer; } #picks { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; }
+#picks h3 { font-size: 15px; } .pick[aria-pressed="true"] { outline: 5px solid var(--new); outline-offset: -5px; }
+.news { background: var(--panel); border-radius: 4px; padding: 14px 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 32px; margin-bottom: 24px; }
+.news b { display: block; } .after { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 36px; }
+ol.plain { margin: 8px 0 0; padding-left: 1.5em; columns: 2; } ol.plain li { break-inside: avoid; padding: 2px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .chips span { background: var(--panel); padding: 4px 11px; border-radius: 4px; font-size: 15px; }
+.chips.off span { text-decoration: line-through; }
+label.sw { display: inline-flex; gap: 9px; align-items: center; min-height: 44px; cursor: pointer; } label.sw input { width: 20px; height: 20px; accent-color: var(--red); }
+.find { position: relative; flex: 1 1 280px; max-width: 420px; } .find input { width: 100%; min-height: 46px; padding: 8px 14px; border: 2px solid var(--ink); border-radius: 4px; background: var(--bg); }
+#found { position: absolute; z-index: 5; top: 50px; left: 0; right: 0; background: var(--bg); border: 2px solid var(--ink); border-radius: 4px; }
+#found div { display: flex; align-items: center; gap: 10px; padding: 4px 12px; border-top: 1px solid var(--line); } #found div > span { flex: 1; }
+#found .stars { border: 0; margin: 0; width: 160px; }
+.error { color: var(--red); font-weight: 600; } [hidden] { display: none !important; }
+.stage { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 32px; margin-top: 24px; align-items: start; }
+.stage ol { list-style: none; margin: 10px 0 0; padding: 0; } .stage li { display: flex; gap: 12px; padding: 7px 10px; border-top: 1px solid var(--line); }
+.stage li i { font-style: normal; color: var(--soft); width: 1.4em; } .stage li.hit { background: var(--new); color: #17130f; font-weight: 700; } .stage li.hit i { color: inherit; }
+.meter { margin-top: 16px; } .meter div:first-child { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
+.track { height: 22px; background: var(--panel); border-radius: 3px; overflow: hidden; margin-top: 4px; } .track i { display: block; height: 100%; width: 0; background: var(--ease); transition: width .35s; }
+.ours .track i { background: var(--red); } #verdict { min-height: 3.2em; margin-top: 12px; font-weight: 600; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 22px; } .facts .big { font-size: 38px; }
+.note { font-size: 14.5px; color: var(--soft); max-width: 78ch; margin-top: 26px; }
+@media (max-width: 1100px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } #picks { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .grid, #picks { grid-template-columns: repeat(2, minmax(0, 1fr)); } .news, .after, .stage { grid-template-columns: minmax(0, 1fr); } ol.plain { columns: 1; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header><strong>CognitiveRec</strong>
+  <button id="nav-you" aria-current="page">For you</button><button id="nav-replay">Does it work?</button></header>
+<main>
+<p class="error" id="error" role="alert"></p>
+
+<section id="start">
+  <div class="top"><h1>Pick five films you like</h1>
+    <p class="soft">The recommender starts from these and learns from every rating after that.</p>
+    <div class="row"><button class="btn main" id="go" disabled>Show my films (0 of 5)</button>
+      <button class="btn" id="member">Start as a random MovieLens member</button></div></div>
+  <div class="grid" id="picks"></div>
+</section>
+
+<section id="you" hidden>
+  <div class="top"><h1>Recommended for you</h1>
+    <div class="row"><div class="find"><input id="search" type="search" placeholder="Rate any film by name" aria-label="Rate any film by name" autocomplete="off"><div id="found" hidden></div></div>
+      <label class="sw"><input type="checkbox" id="learn" checked> Learn from dislikes</label>
+      <label class="sw"><input type="checkbox" id="lesser"> Show lesser-known films</label>
+      <button class="btn" id="restart">Start over</button></div></div>
+  <div class="news" aria-live="polite"><div><b id="news-ours"></b><span class="soft" id="news-ours-more"></span></div>
+    <div><b id="news-ease"></b><span class="soft" id="news-ease-more"></span></div></div>
+  <div class="grid" id="films"></div>
+  <div class="after">
+    <div><h2>What it remembers</h2><p class="soft" id="count"></p><div class="chips" id="likes"></div><div class="chips off" id="dislikes"></div></div>
+    <div><h2>What EASE shows for the same ratings</h2><p class="soft">EASE is the strongest standard recommender in our tests.</p><ol class="plain" id="ease"></ol></div>
+  </div>
+  <p class="note">The catalogue is MovieLens 100K: 1,682 films up to 1998. Your ratings stay in memory on this computer and are never saved. The two switches are optional parts of the model. The accuracy figures in the report are for both switched off.</p>
+</section>
+
+<section id="replay" hidden>
+  <div class="top"><h1>Did we already have the next film in the list?</h1>
+    <p class="soft" id="who">Real people from MovieLens, drawn at random. We play their later ratings in order. Each list is made before the rating arrives.</p>
+    <div class="row"><button class="btn main" id="many">Replay 100 people</button><button class="btn" id="one">Replay one person</button><button class="btn" id="pause" hidden>Pause</button></div></div>
+  <div class="stage" id="stage" hidden>
+    <div><h2>Our top 10 right now</h2><ol id="now"></ol></div>
+    <div><h2>They rate next</h2><div id="next" style="margin-top:12px"></div><p id="verdict"></p></div>
+    <div><h2>Next film was in the top 10</h2><div id="score"></div></div>
+  </div>
+  <div id="total" hidden><div style="max-width:820px;margin-top:20px"><h2 id="total-title"></h2><div id="total-bars"></div></div>
+    <div class="facts" style="max-width:820px"><div><div class="big" id="ahead"></div>people we did better for</div><div><div class="big" id="tied"></div>tied</div><div><div class="big" id="behind"></div>EASE did better for</div></div>
+    <p style="margin-top:20px" id="gap"></p></div>
+  <p class="note">This uses Model C exactly as in the report, with both optional switches off. None of the models has seen the ratings being replayed. This is the share of next films already in the top 10, averaged over people. It is not the NDCG@10 measure used in the report. Many MovieLens ratings share the same second, so the order within a batch is arbitrary.</p>
+</section>
+</main>
+<footer id="credits" hidden>Film images load live from Wikimedia Commons, which only has freely licensed files. Other posters are drawn by this page.
+  <details><summary>Image credits</summary><ul id="credit-list"></ul></details></footer>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const names = films => films.map(f => f.title).join(', ');
+const PAINT = { 'Sci-Fi': ['#1d3b8b', '#f2b134', 0], Horror: ['#1c1a1d', '#c8102e', 1], Western: ['#b8521b', '#ffd9a0', 2], Animation: ['#0b8f8a', '#ffd23f', 0],
+  Children: ['#0b8f8a', '#ffd23f', 0], Musical: ['#8a1c6b', '#ff9fc6', 3], War: ['#4a4f2a', '#d8c48a', 4], 'Film-Noir': ['#26262b', '#d9d9de', 1], Mystery: ['#2f2551', '#b79bf0', 1],
+  Action: ['#b3261e', '#ffb38a', 4], Adventure: ['#14664a', '#f4c95d', 2], Crime: ['#33312f', '#f08a24', 1], Thriller: ['#16324a', '#6fc2e8', 1], Comedy: ['#d9480f', '#ffe066', 3],
+  Romance: ['#a61e4d', '#ffc2d1', 3], Documentary: ['#40514e', '#9ad1c3', 4], Fantasy: ['#5a2a82', '#f7b2ff', 0], Drama: ['#234e70', '#fbd08a', 2] };
+// Posters are drawn from genre and id, because the dataset has no images.
+function poster(film, extra = '') {
+  const genre = Object.keys(PAINT).find(g => film.genres.includes(g)) || 'Drama', [back, front, kind] = PAINT[genre], n = film.id, x = 20 + n * 37 % 60, y = 22 + n * 53 % 26, r = 16 + n * 29 % 20;
+  const art = [`<circle cx="${x}" cy="${y + 8}" r="${r}" fill="${front}"/><ellipse cx="${x}" cy="${y + 8}" rx="${r * 1.7}" ry="${r * .34}" fill="none" stroke="${front}" stroke-width="2.4" transform="rotate(${n % 50 - 25} ${x} ${y + 8})"/>`,
+    `<path d="M${x} -5 L${x + 26} 125 L${x - 40} 125Z" fill="${front}"/><path d="M${x} -5 L${x + 4} 125 L${x - 14} 125Z" fill="${back}" opacity=".55"/>`,
+    `<circle cx="${x}" cy="${y + 16}" r="${r}" fill="${front}"/><path d="M0 ${y + 20} Q30 ${y + 4} 55 ${y + 22} T100 ${y + 16} V125 H0Z" fill="${back}"/><path d="M0 ${y + 34} Q40 ${y + 20} 100 ${y + 36}" fill="none" stroke="${front}" stroke-width="1.4" opacity=".6"/>`,
+    [0, 1, 2, 3].map(i => `<circle cx="${x}" cy="${y}" r="${r + i * 13}" fill="none" stroke="${front}" stroke-width="${6 - i}" opacity="${1 - i * .22}"/>`).join(''),
+    [0, 1, 2, 3, 4].map(i => `<path d="M${-30 + i * 28 + n % 14} 125 L${10 + i * 28 + n % 14} -5 h${9 - i % 3 * 2} L${-20 + i * 28 + n % 14} 125Z" fill="${front}" opacity="${.95 - i * .14}"/>`).join('')][kind];
+  // A free image from Wikimedia Commons loads on top. If it cannot load, the drawing stays.
+  const image = film.image ? `<img class="art" src="${esc(film.image.url)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-film="${esc(film.title)}" data-page="${esc(film.image.page)}" data-author="${esc(film.image.author)}" data-licence="${esc(film.image.licence)}">` : '';
+  return `<svg viewBox="0 0 100 125" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="125" fill="${back}"/>${art}<rect y="62" width="100" height="63" fill="${back}" opacity=".78"/></svg>${image}${extra}<h3>${esc(film.title)}</h3><span>${esc(film.year)}</span>`;
+}
+const shape = film => film.image ? (film.image.kind === 'logo' ? ' logo' : ' photo') : '';
+addEventListener('error', event => { // image errors do not bubble, so listen on the way down
+  if (!event.target.matches?.('img.art')) return;
+  event.target.closest('.poster').classList.remove('logo', 'photo'); event.target.remove(); credits();
+}, true);
+function credits() {
+  const shown = new Map([...document.querySelectorAll('section:not([hidden]) img.art')].map(i => [i.dataset.page, i.dataset]));
+  $('credits').hidden = !shown.size;
+  $('credit-list').innerHTML = [...shown.values()].map(d => `<li><a href="${esc(d.page)}" target="_blank" rel="noreferrer">${esc(d.film)}</a>: ${esc([d.author, d.licence].filter(Boolean).join(', '))}</li>`).join('');
+}
+const stars = (film, lit = 0) => `<div class="stars" role="group" aria-label="Rate ${esc(film.title)}">${[1, 2, 3, 4, 5].map(s => `<button data-film="${film.id}" data-stars="${s}" class="${s <= lit ? 'lit' : ''}" aria-label="${s} star${s > 1 ? 's' : ''}">★</button>`).join('')}</div>`;
+
+let visitor = null, busy = false, chosen = new Set(), timer = null, run = 0;
+async function call(path, body = {}) {
+  $('error').textContent = '';
+  try {
+    const answer = await fetch('/api/' + path, { method: 'POST', body: JSON.stringify(body) }), data = await answer.json();
+    if (!answer.ok) throw new Error(data.error);
+    return data;
+  } catch (problem) { $('error').textContent = problem instanceof TypeError ? 'The demo server is not answering. Is it still running?' : problem.message; return null; }
+}
+function show(view) {
+  if (view !== 'replay') halt();
+  for (const id of ['start', 'you', 'replay']) $(id).hidden = id !== view;
+  $('nav-you').toggleAttribute('aria-current', view !== 'replay'); $('nav-replay').toggleAttribute('aria-current', view === 'replay');
+  credits();
+  if (view === 'replay') $('nav-replay').setAttribute('aria-current', 'page'); else $('nav-you').setAttribute('aria-current', 'page');
+}
+
+/* For you */
+function draw(page, action) {
+  const { ours, ease } = page.changes, fresh = new Set(ours.entered);
+  $('films').innerHTML = page.films.map(f => `<article class="card"><div class="poster${shape(f)}">${poster(f, fresh.has(f.id) ? '<span class="tag">New</span>' : '')}</div>
+    <p class="why">${f.lesser_known ? '<b>Something different.</b> ' : ''}${f.because ? `Because you liked <b>${esc(f.because)}</b>` : 'Fits your taste overall'}</p>${stars(f)}<button class="no" data-film="${f.id}" data-stars="1">Not for me</button></article>`).join('');
+  const line = (who, c) => c.left.length ? `${who} dropped ${c.left.length} film${c.left.length > 1 ? 's' : ''}` : `${who} dropped nothing`;
+  $('news-ours').textContent = action ? `${action} ${line('We', ours)}.` : 'Rate a film, or say it is not for you. The list updates straight away.';
+  $('news-ours-more').textContent = (ours.left.length ? `Gone: ${names(ours.left)}. ` : '') + (action ? `New list ready in ${page.milliseconds} ms, without retraining.` : '');
+  $('news-ease').textContent = action ? line('EASE', ease) + '.' : 'EASE gets the same ratings, so you can compare.';
+  $('news-ease-more').textContent = ease.left.length ? `Gone: ${names(ease.left)}.` : '';
+  $('count').textContent = `${page.ratings} ratings so far. These are the latest likes and dislikes it works with.`;
+  $('likes').innerHTML = page.recent_likes.map(f => `<span>${esc(f.title)}</span>`).join('');
+  $('dislikes').innerHTML = page.dislikes.map(f => `<span>${esc(f.title)}</span>`).join('');
+  $('ease').innerHTML = page.ease.map(f => `<li>${esc(f.title)}</li>`).join('');
+  credits();
+}
+async function begin(body) {
+  if (busy) return; busy = true;
+  const page = await call('start', body); busy = false;
+  if (!page) return;
+  visitor = page.visitor; $('learn').checked = true; $('lesser').checked = false; draw(page); show('you'); scrollTo(0, 0);
+}
+async function rate(button) {
+  if (busy) return; busy = true;
+  const score = +button.dataset.stars, page = await call('rate', { visitor, film: +button.dataset.film, stars: score }); busy = false;
+  if (page) { $('found').hidden = true; $('search').value = ''; draw(page, button.classList.contains('no') ? 'Not for you.' : `${score} star${score > 1 ? 's' : ''}.`); }
+}
+async function switches() {
+  const page = await call('switch', { visitor, learn_from_dislikes: $('learn').checked, lesser_known: $('lesser').checked });
+  if (page) draw(page, 'Switched.');
+}
+async function setup() {
+  const data = await call('films'); if (!data) return;
+  $('picks').innerHTML = data.films.map(f => `<button class="poster pick${shape(f)}" data-id="${f.id}" aria-pressed="false">${poster(f)}</button>`).join('');
+  credits();
+  $('picks').onclick = event => {
+    const tile = event.target.closest('.pick'); if (!tile) return;
+    const id = +tile.dataset.id; chosen.has(id) ? chosen.delete(id) : chosen.add(id);
+    tile.setAttribute('aria-pressed', chosen.has(id)); $('go').disabled = chosen.size < data.minimum;
+    $('go').textContent = chosen.size < data.minimum ? `Show my films (${chosen.size} of ${data.minimum})` : 'Show my films';
+  };
+}
+$('go').onclick = () => begin({ likes: [...chosen] }); $('member').onclick = () => begin({ member: true });
+$('films').onclick = $('found').onclick = event => { const b = event.target.closest('button[data-stars]'); if (b) rate(b); };
+$('films').onmouseover = event => { const b = event.target.closest('.stars button'); if (b) for (const s of b.parentNode.children) s.classList.toggle('lit', +s.dataset.stars <= +b.dataset.stars); };
+$('films').onmouseout = event => { const b = event.target.closest('.stars button'); if (b) for (const s of b.parentNode.children) s.classList.remove('lit'); };
+$('learn').onchange = $('lesser').onchange = switches;
+$('restart').onclick = () => { visitor = null; chosen = new Set(); for (const t of document.querySelectorAll('.pick')) t.setAttribute('aria-pressed', false); $('go').disabled = true; $('go').textContent = 'Show my films (0 of 5)'; show('start'); };
+let typing; $('search').oninput = () => { clearTimeout(typing); typing = setTimeout(async () => {
+  const text = $('search').value, data = text.trim().length > 1 ? await call('search', { visitor, text }) : { films: [] };
+  if (!data || text !== $('search').value) return;
+  $('found').hidden = text.trim().length < 2;
+  $('found').innerHTML = data.films.map(f => `<div><span>${esc(f.title)} <span class="soft">${esc(f.year)}</span></span>${stars(f)}</div>`).join('') || '<div>No film with that name</div>';
+}, 150); };
+$('search').onkeydown = event => { if (event.key === 'Escape') $('found').hidden = true; };
+
+/* Replay */
+const WHO = [['ours', 'CognitiveRec'], ['ease', 'EASE'], ['popular', 'Most popular films']];
+const meters = (value, label, scale) => WHO.map(([k, n]) => `<div class="meter ${k}"><div><span>${n}</span><span>${label(k)}</span></div><div class="track"><i style="width:${Math.min(100, value(k) * scale)}%"></i></div></div>`).join('');
+function halt() { clearTimeout(timer); timer = null; run++; $('pause').hidden = true; }
+async function one() {
+  halt(); const mine = run; $('total').hidden = true;
+  const data = await call('replay'); if (!data || mine !== run) return;
+  const hits = { ours: 0, ease: 0, popular: 0 }, total = data.steps.length; let i = 0, paused = false;
+  $('stage').hidden = false; $('pause').hidden = false; $('pause').textContent = 'Pause';
+  $('who').textContent = `This person had rated ${data.known_ratings} films before. Now we play their next ${total} rating${total > 1 ? 's' : ''}, one by one.`;
+  const step = () => {
+    if (mine !== run) return;
+    const s = data.steps[i]; for (const [k] of WHO) hits[k] += s.place[k] !== null; i++;
+    $('now').innerHTML = s.list.map((f, p) => `<li class="${s.place.ours === p + 1 ? 'hit' : ''}"><i>${p + 1}</i>${esc(data.films[f].title)}</li>`).join('');
+    $('next').innerHTML = `<div class="poster${shape(data.films[s.film])}" style="max-width:230px">${poster(data.films[s.film])}</div><p style="margin-top:8px;font-size:22px;color:var(--red)" aria-label="${s.stars} stars">${'★'.repeat(s.stars)}<span class="soft">${'★'.repeat(5 - s.stars)}</span></p>`;
+    credits();
+    $('verdict').textContent = (s.place.ours ? `We had it at number ${s.place.ours}.` : 'Not in our top 10.') + (s.place.ease ? ` EASE had it at number ${s.place.ease}.` : ' Not in EASE\'s top 10.');
+    $('score').innerHTML = meters(k => hits[k] / i, k => `${hits[k]} of ${i}`, 100);
+    if (i < total) { if (!paused) timer = setTimeout(step, 1500); } else { $('pause').hidden = true; $('who').textContent += ' Finished.'; }
+  };
+  $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Continue' : 'Pause'; clearTimeout(timer); if (!paused) step(); };
+  step();
+}
+async function many() {
+  halt(); $('stage').hidden = true; const mine = run, label = $('many').textContent; $('many').disabled = true; $('many').textContent = 'Replaying...';
+  const data = await call('replay-many'); $('many').disabled = false; $('many').textContent = label;
+  if (!data || mine !== run) return;
+  const gap = data.ahead_of_ease, best = Math.max(...Object.values(data.hit_rate)), sign = v => (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1);
+  $('total').hidden = false; $('who').textContent = `${data.people} people drawn at random, ${data.ratings.toLocaleString('en')} real ratings replayed just now.`;
+  $('total-title').textContent = 'How often the next film was already in the top 10';
+  $('total-bars').innerHTML = meters(k => data.hit_rate[k], k => data.hit_rate[k].toFixed(1) + '%', 92 / best);
+  $('ahead').textContent = data.people_ahead; $('tied').textContent = data.people_tied; $('behind').textContent = data.people_behind;
+  // The figure for all 943 people comes from one full run on 20 December 2026. Rerun it if the settings change.
+  $('gap').textContent = `Difference to EASE: ${sign(gap.points)} points, with a 95% range of ${sign(gap.low)} to ${sign(gap.high)}. ` + (gap.low > 0 ? 'That is a clear lead for these people.' : gap.high < 0 ? 'EASE is clearly ahead for these people.' : 'With 100 people, the range still includes no difference.') + ' Over all 943 people it is +1.8 points (+1.1 to +2.5).';
+}
+$('one').onclick = one; $('many').onclick = many;
+$('nav-you').onclick = () => show(visitor ? 'you' : 'start'); $('nav-replay').onclick = () => show('replay');
+setup();
+}
+</script>
+</body>
+</html>

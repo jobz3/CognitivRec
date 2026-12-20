@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from cognitiverec.evaluation.explainability import FIDELITY_KEYS, evaluate_fidelity
-from cognitiverec.models import SVD, CognitiveRecommender, ItemKNN, Popularity
+from cognitiverec.models import EASE, SVD, CognitiveRecommender, ItemKNN, Popularity
 
 MEASURED_KEYS = [key for key in FIDELITY_KEYS if key != "fidelity_users"]
 
@@ -26,9 +26,10 @@ def test_fidelity_needs_no_seed_and_is_identical_between_runs(val_phase):
     assert evaluate_fidelity(model, val_phase) == evaluate_fidelity(model, val_phase)
 
 
-def test_item_knn_attributions_are_faithful_by_construction(val_phase):
+@pytest.mark.parametrize("build", [lambda: ItemKNN(top_k=10, shrinkage=1.0), lambda: EASE(50.0)])
+def test_additive_models_are_faithful_by_construction(build, val_phase):
     """Each attribution equals its deletion effect exactly, so rank correlation must be 1."""
-    results = evaluate_fidelity(val_phase.fit(ItemKNN(top_k=10, shrinkage=1.0)), val_phase)
+    results = evaluate_fidelity(val_phase.fit(build()), val_phase)
     assert results["fidelity_users"] > 0
     assert results["kendall_tau"] == pytest.approx(1.0)
     assert results["fidelity_gap"] > 0
@@ -63,3 +64,13 @@ def test_cognitive_deletion_matches_a_model_that_never_had_the_entry(val_phase):
     without = model.score_without(0, 1)
     model.memory[0] = model.memory[0][:1] + model.memory[0][2:]
     np.testing.assert_array_equal(without, model.score(0))
+
+
+def test_ease_reasons_add_up_and_match_a_model_that_never_had_the_like(val_phase):
+    model = val_phase.fit(EASE(50.0))
+    reasons = model.attributions(0, 5)
+    assert len(reasons) == len(model.evidence_items(0))
+    assert reasons.sum() == pytest.approx(model.score(0)[5])
+    without = model.score_without(0, 1)
+    model.profiles[0, model.evidence_items(0)[1]] = 0.0
+    np.testing.assert_allclose(without, model.score(0))

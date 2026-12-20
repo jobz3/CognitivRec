@@ -10,7 +10,11 @@ from cognitiverec.models.base import Recommender
 
 
 class EASE(Recommender):
-    """Use positive histories to predict items, with the self-prediction diagonal fixed at zero."""
+    """Use positive histories to predict items, with the self-prediction diagonal fixed at zero.
+
+    A score is the sum of one weight per liked film, so, as for ItemKNN, each film's share of a
+    score is known exactly and removing the film lowers the score by that share.
+    """
 
     def __init__(self, regularization: float = 100.0, positive_threshold: float = 4.0) -> None:
         if not np.isfinite(regularization) or regularization <= 0:
@@ -35,3 +39,15 @@ class EASE(Recommender):
 
     def observe(self, user: int, item: int, rating: float, timestamp: float) -> None:
         self.profiles[user, item] = rating >= self.positive_threshold
+
+    def evidence_items(self, user: int) -> np.ndarray:
+        return np.flatnonzero(self.profiles[user])
+
+    def attributions(self, user: int, item: int) -> np.ndarray:
+        """Return each liked film's contribution to the score of `item`."""
+        entries = self.evidence_items(user)
+        return self.profiles[user, entries] * self.weights[entries, item]
+
+    def score_without(self, user: int, entry: int) -> np.ndarray:
+        film = self.evidence_items(user)[entry]
+        return self.score(user) - self.profiles[user, film] * self.weights[film]

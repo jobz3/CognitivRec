@@ -11,6 +11,7 @@ import json
 import secrets
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import asdict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,6 +23,7 @@ from cognitiverec.study.session import ONBOARDING_SCORES, RESPONSES, StudyConfig
 from cognitiverec.study.storage import StudyLog
 
 PAGE = Path(__file__).with_name("static") / "index.html"
+Route = Callable[[dict[str, Any]], dict[str, Any]]
 
 
 class StudyApp:
@@ -103,6 +105,11 @@ def make_handler(app: StudyApp) -> type[BaseHTTPRequestHandler]:
         "/api/onboarding": app.onboarding,
         "/api/feedback": app.feedback,
     }
+    return json_handler(routes, PAGE)
+
+
+def json_handler(routes: dict[str, Route], page: Path) -> type[BaseHTTPRequestHandler]:
+    """Serve one page at `/` and a JSON function per POST route. The live demo uses this too."""
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -118,7 +125,7 @@ def make_handler(app: StudyApp) -> type[BaseHTTPRequestHandler]:
 
         def do_GET(self) -> None:  # noqa: N802
             if self.path in ("/", "/index.html"):
-                self._send(HTTPStatus.OK, PAGE.read_bytes(), "text/html; charset=utf-8")
+                self._send(HTTPStatus.OK, page.read_bytes(), "text/html; charset=utf-8")
             else:
                 self._send(HTTPStatus.NOT_FOUND, b"Not found", "text/plain")
 

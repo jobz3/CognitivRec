@@ -18,6 +18,11 @@ def main() -> None:
         metavar="ROLLING_RUN",
         help="Compare exploration policies using a completed rolling study",
     )
+    parser.add_argument(
+        "--all-questions",
+        action="store_true",
+        help="With --split per_user, also run the explanation and stress tests of Stage 3",
+    )
     parser.add_argument("--quick", action="store_true", help="Smoke run with one seed and 3 trials")
     args = parser.parse_args()
 
@@ -53,13 +58,12 @@ def main() -> None:
         (stage1_baselines.run, "stage1_baselines"),
         (stage2_cognitive.run, "stage2_cognitive"),
     )
-    if args.split == "per_user":
+    if args.split == "per_user" and not args.all_questions:
         stages += ((stage3_trust.run_sensitivity, "stage3_trust"),)
     else:
-        stages += (
-            (stage3_trust.run, "stage3_trust"),
-            (stage4_ablation.run, "stage4_ablation"),
-        )
+        stages += ((stage3_trust.run, "stage3_trust"),)
+    if args.split == "global":
+        stages += ((stage4_ablation.run, "stage4_ablation"),)
     for stage, name in stages:
         config = load_config(name, overrides)
         if args.quick and name == "stage2_cognitive":

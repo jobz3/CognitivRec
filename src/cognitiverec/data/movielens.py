@@ -48,16 +48,16 @@ class Dataset:
     n_items: int
 
 
-def ensure_movielens_100k(data_dir: str | Path) -> Path:
+def ensure_movielens_100k(data_dir: str | Path, files: tuple[str, ...] = FILES) -> Path:
     """Download the files this project uses, if missing, and return their directory."""
     target = Path(data_dir) / "ml-100k"
-    if all((target / name).exists() for name in FILES):
+    if all((target / name).exists() for name in files):
         return target
     target.mkdir(parents=True, exist_ok=True)
     with urllib.request.urlopen(URL, timeout=120) as response:
         payload = response.read()
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-        for name in FILES:
+        for name in files:
             (target / name).write_bytes(archive.read(f"ml-100k/{name}"))
     return target
 
