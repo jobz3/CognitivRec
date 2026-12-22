@@ -1,4 +1,4 @@
-"""The one evaluation protocol every model goes through. Shared.
+"""The one evaluation protocol every model goes through.
 
 Candidate masking, top-k selection and user order happen only here, so all models are compared on
 the same candidate items.

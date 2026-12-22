@@ -1,7 +1,7 @@
-"""Models C and D: dual memory, associative attention, RPE-gated plasticity. Owner: Mudit.
+"""Models C and D: dual memory, associative attention, and an optional RPE gate.
 
-Model D is this model with `exploration_beta > 0`; its exploration layer is in `exploration.py`
-(owner: Abhinav). The modules follow section 1 of the project plan:
+Model D is this model with `exploration_beta > 0`; its exploration layer is in `exploration.py`.
+The modules follow section 1 of the project plan:
 
 1. Memory: a long-term vector u_LT and a buffer of the last M positive interactions.
 2. Attention: a_j->i = softmax_j(v_j . v_i / temperature - lambda * lag_j).

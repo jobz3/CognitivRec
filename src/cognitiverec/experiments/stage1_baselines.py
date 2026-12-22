@@ -1,4 +1,4 @@
-"""Stage 1: tune the baselines on validation, then report them on test. Owner: Jobin."""
+"""Stage 1: tune the baselines on validation, then report them on test."""
 
 from __future__ import annotations
 

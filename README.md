@@ -1,115 +1,147 @@
 # CognitiveRec
 
-Brain-inspired recommendation: can memory, attention, reward prediction and exploration keep recommendation quality competitive while improving fairness, explainability and reliability?
+A film recommender inspired by human memory. It keeps a long-term memory of everything a person rated and a short-term memory of their latest likes, and uses attention to decide which recent film matters for each suggestion. The project asks whether this keeps recommendations accurate while making them fairer, easier to explain and more reliable.
 
-Group E project for Human Centred Applications and Technologies, Otto von Guericke University Magdeburg.
+Group E project for Human Centred Applications and Technologies, Otto von Guericke University Magdeburg. The [project report](PROJECT_REPORT.md) has the full method, results and limitations.
+
+## Models
 
 | Model | Description |
 |---|---|
 | A | Popularity |
-| B1, B2 | ItemKNN and SVD matrix factorisation |
-| C | Cognitive: long-term and short-term memory, attention, RPE-gated plasticity |
-| D | Model C plus a UCB exploration bonus |
+| B1 | ItemKNN, similar films from rating patterns |
+| B2 | SVD matrix factorisation |
+| B3 | EASE, a linear film-to-film model and the strongest baseline |
+| C | Cognitive: long-term and short-term memory, attention, and a time gate after a 30-minute break |
+| D | Model C plus a bonus for rarely shown films (UCB exploration) |
+
+Model C also has optional parts. All of them are switched off in the main results:
+
+| Setting | What it adds | What we found |
+|---|---|---|
+| `use_rpe` | The original surprise gate (reward prediction error) | No gain, and it reacts to noise |
+| `detect_shift` | A detector for changes of taste | Works in simulation, lowers accuracy on real ratings |
+| `dislike_weight` | A memory for 1 and 2 star ratings | Reacts to a dislike at once, at a small cost in accuracy. On in the live demo |
+| `link_share` | EASE's film-to-film links inside both memories | No clear gain in NDCG@10 on MovieLens 100K |
+| `exact_reasons` | Names the film that added most to the score, instead of the one with the most attention | More faithful reasons, same scores |
+
+`use_rpe` is the only one that is on by default in the Python class. The settings in `configs/` switch it off.
+
+## Results in brief
+
+NDCG@10 on MovieLens 100K test data. Higher is better.
+
+| Split | What it tests | Users | ItemKNN | EASE | Model C | Model D |
+|---|---|---|---|---|---|---|
+| Per-user | People continuing the same sitting | 899 | 0.157 | 0.173 | **0.186** | 0.185 |
+| Global | People returning, typically weeks later | 76 | 0.164 | **0.199** | 0.178 | 0.176 |
+
+Model C is clearly ahead of EASE on the per-user split. On the global split the two cannot be told apart, because the group is small. Model D improves the fairness measures on the per-user split at no clear cost in accuracy. The report gives the intervals, the other three research questions and what did not work.
 
 ## Quick start
 
-**Local**, with [uv](https://docs.astral.sh/uv/):
+You need Python 3.10 or newer (we use 3.11) and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 make setup     # create the environment
 make test      # offline tests
-make stage1    # or stage2, stage3, stage4, or `make stages` for all four
+make stages    # all four stages on the global split
+```
+
+On Windows, or without `make`:
+
+```powershell
+uv sync --locked
+uv run python -m pytest
+uv run python -m cognitiverec.experiments
 ```
 
 Without uv, run `pip install -e . pytest ruff nbformat`, then the commands inside the `Makefile`.
 
-On Windows PowerShell, run `uv sync --locked` and `uv run python -m cognitiverec.experiments`.
-Add `--quick` for a local smoke run or `--split per_user` to repeat tuning, ranking, fairness and
-logged replay under the legacy split.
-These variants write separate tuning files under `results/`.
+MovieLens 100K downloads to `data/` on first use. If the download fails, put `u.data` and `u.item` in `data/ml-100k/`. Every run writes to its own dated folder under `results/`, with its configuration and code version. Git ignores both folders.
 
-Run `uv run python -m cognitiverec.experiments --followup` for the rolling time-cutoff study with
-EASE and the matched history profiles. Add `--quick` to check the workflow on one seed and a small
-search grid. Full and smoke runs use separate directories.
+## Main experiments
 
-Pass the completed rolling run directory to `--exploration-study` with the same CLI. The study
-holds both scorers fixed and selects their exploration policies on validation. The notebook runs
-core stages, rolling windows, the exploration study, figure export and the explanation demo in
-order.
+| Command | What it does | Time* |
+|---|---|---|
+| `make stage1` | Tune the baselines on validation, report on test | 30 s |
+| `make stage2` | Tune Models C and D on validation | 1 min 40 s |
+| `make stage3` | All four research questions for every model, on test | 45 s |
+| `make stage4` | Ablations and trade-off curves | 40 s |
 
-**Notebook.** Open `notebooks/CognitiveRec_GroupE.ipynb` with the project's local Python
-environment. For Colab, prepare the approved repository copy under `/content/CognitivRec` and
-follow the setup cell's instructions for a CPU runtime. The notebook uses a session-specific
-results directory and calls the same modules as the CLI.
+\* One December run on a desktop computer. Other machines may be slower.
 
-MovieLens 100K downloads to `data/` on first use. Each run writes to `results/<stage>/<timestamp>/`, including the exact configuration and git commit. Git ignores both folders. A fresh clone can regenerate the results and publication figures with the commands in the project report.
+Stages 1 and 2 write the chosen settings to `configs/tuned/`, which is in git, so stage 3 also works straight after cloning.
 
-## Stages
+The same module has more options:
 
-| Command | What it does | Owners | Runtime* |
-|---|---|---|---|
-| `make stage1` | Tune baselines on validation, report on test | Jobin, Mudit | about 45 s |
-| `make stage2` | Tune Models C and D on validation | Mudit, Abhinav | about 2 min |
-| `make stage3` | RQ1 to RQ4 for every model on test | All | about 2.5 min |
-| `make stage4` | Ablation study and trade-off curves | Mudit, Abhinav | about 5 min |
+| Command | What it does |
+|---|---|
+| `uv run python -m cognitiverec.experiments --split per_user --all-questions` | The per-user split, with its own tuning. Writes its settings to `results/per_user/tuned/` |
+| `uv run python -m cognitiverec.experiments --followup` | Rolling time windows, tuned again in each window |
+| `uv run python -m cognitiverec.experiments --exploration-study <run folder>` | The same exploration bonus on two models. Needs a finished rolling run |
+| `uv run python -m cognitiverec.experiments.paper_figures --help` | Export the report figures from finished runs |
 
-\* Measured on one CPU core of a desktop machine, about 10 minutes in total. Colab may be slower.
+Add `--quick` to the first three for a smoke run with a tiny search. The rolling and exploration results in the report come from the November version of Model C, so a new run will give different numbers.
 
-Stages 1 and 2 write the selected hyperparameters to `configs/tuned/`, which is committed, and stages 3 and 4 read them. So you can run stage 3 straight after cloning.
+## Further studies
 
-The rolling study tunes again inside each window and saves its selections alongside the metrics.
-Its UTC run ID identifies the execution, while `windows.csv` records the UTC boundaries of the
-input rating windows. The run also records per-seed metrics, paired comparisons, example cases,
-dependency versions, and data and source checksums.
+Run the per-user command above first. These studies read the settings it writes.
 
-The exploration study records its exact rolling source run, validation grid, selected weights,
-four test cells, per-user metrics and paired accuracy effects. Use
-`uv run python -m cognitiverec.experiments.paper_figures --help` to re-export the SVG and 300-dpi
-PNG figures from completed runs. The project report lists the canonical figure bundle and
-provides captions.
+| Command | Question | Time* |
+|---|---|---|
+| `uv run python -m cognitiverec.experiments.dislike_study` | How does each model react to a dislike? | 1 min |
+| `uv run python -m cognitiverec.experiments.shift_study` | Can the model tell a new taste from noise? | 6 min |
+| `uv run python -m cognitiverec.experiments.life_stage_study` | Do age and formative years matter? Add `--checks` for the robustness checks | 5 min |
+| `uv run python -m cognitiverec.experiments.next_film_study` | Was the next film already in the top 10? | 30 s |
+| `uv run python -m cognitiverec.experiments.links_study tune --split global` | Do film links and exact reasons improve Model C? Then run `score` with the folder it prints as `--tuned` | 12 to 35 min per split on 13 cores |
+| `uv run python -m cognitiverec.experiments.second_dataset tune --split global` | Do the main findings hold on MovieLens 1M? Then run `score --split global` and `age` | Hours |
 
-## User study
+The life-stage study also needs `u.user`, which downloads on first use. It reads only the age column.
 
-Offline data cannot show how people react to exploration. `uv run python -m cognitiverec.study serve` starts a small local web study. Participants rate films, then see lists that mix Model C's top films with randomly drawn exploration films, and every shown film is logged with its selection probability. [`STUDY.md`](STUDY.md) describes the design, the analysis and what to check before inviting participants.
+**MovieLens 1M** is used only as a check. Its files may not be redistributed, so download them from [GroupLens](https://grouplens.org/datasets/movielens/1m/) and put `ratings.dat`, `movies.dat` and `users.dat` in `data/ml-1m/`. `links_study` accepts `--data 1m` too.
 
 ## Live demo
 
-`uv run python -m cognitiverec.demo` starts a small film service at http://127.0.0.1:8010, run by the real Model C. Pick five films, then search or browse by genre to rate any of the 1,682 films, or press "Not for me". The list updates at once, next to what EASE would show. The "Does it work?" page replays the later ratings of random MovieLens users and counts how often their next film was already in the top 10. It saves nothing. Film images load live from Wikimedia Commons when a free one exists, and the other posters are drawn. Without internet, or with `--no-images`, every poster is drawn and everything else works. Settings are in `configs/demo.yaml`.
+```bash
+uv run python -m cognitiverec.demo
+```
 
-## Who owns what
+Open http://127.0.0.1:8010. Pick five films, then search or browse by genre to rate any of the 1,682 films, or press "Not for me". The list updates at once, without retraining, next to what EASE would show. The "Does it work?" page replays the later ratings of random MovieLens users and counts how often their next film was already in the top 10.
 
-| Area | Files | Owner |
-|---|---|---|
-| Data and split | `src/cognitiverec/data/` | Mudit Khandelwal |
-| Models A, B1, B2 | `models/popularity.py`, `item_knn.py`, `svd.py` | Jobin Roy |
-| Model C | `models/cognitive.py` | Mudit Khandelwal |
-| Model D exploration | `models/exploration.py` | Sai Abhinav Kanagala |
-| RQ1 quality, protocol, statistics | `evaluation/quality.py`, `protocol.py`, `stats.py` | Shared |
-| RQ2 fairness | `evaluation/fairness.py` | Jobin Roy |
-| RQ3 explainability | `evaluation/explainability.py` | Sai Abhinav Kanagala |
-| RQ4 reliability | `evaluation/reliability.py` | Mudit Khandelwal |
-| Report figures | `plots.py` | Sai Abhinav Kanagala |
+The demo saves nothing. Film images load live from Wikimedia Commons when a free one exists, and the other posters are drawn. Without internet, or with `--no-images`, every poster is drawn and everything else works. Settings are in `configs/demo.yaml`.
 
-## Adding or changing a model
+## User study
 
-Implement the `Recommender` interface in `models/base.py` and register the model in
-`models/__init__.py`. Add a model specification to the experiment that should use it.
-For RQ3, also implement `attributions`, `evidence_items`, and `score_without`.
+Offline data cannot show how people react to films they would not normally see. This command starts a small local web study:
 
-Model fitting and updates live in `models/`. Timestamp cutoffs live in `data/split.py`. Candidate
-masking and metrics live in `evaluation/`. Experiment entry points tune models, evaluate windows
-and write artifacts. Study windows and search budgets are specified in `configs/`.
+```bash
+uv run python -m cognitiverec.study serve
+```
 
-Models never mask candidates. The harness does that, so all models are compared on the same candidate items.
+Participants rate films, then see lists that mix Model C's top films with randomly drawn exploration films. Every shown film is logged with its selection probability. No data has been collected yet. [STUDY.md](STUDY.md) describes the design and what to settle before inviting anyone, such as whether the study needs ethics approval.
 
-## Working together
+## Notebook
 
-- Branch for each change, and run `make lint test` before opening a pull request. CI runs the same checks.
-- Tune on validation only. The tests exercise tuning with the test frame absent.
-- Keep experiment logic in `src/` and notebook cells focused on running and presenting it.
-- `make test-network` runs extra checks against the real dataset, including that baselines still reproduce their known numbers.
+`notebooks/CognitiveRec_GroupE.ipynb` runs the stages, the rolling windows, the exploration study, the figures and an explanation demo, using the same code as the commands above. It starts in smoke mode. Set `QUICK` to `False` for full results. For Colab, put the repository in `/content/CognitivRec` and follow the setup cell. We have not yet tested it on hosted Colab.
 
-## Documentation
+## Where things are
 
-- [Project report](PROJECT_REPORT.md) covers methodology, results, figure captions, workstream
-  ownership and limitations.
+| Path | Contents |
+|---|---|
+| `src/cognitiverec/data/` | Loading and the time-based splits |
+| `src/cognitiverec/models/` | All models, behind one interface in `base.py` |
+| `src/cognitiverec/evaluation/` | The shared protocol and the measures for each research question |
+| `src/cognitiverec/experiments/` | The stages and studies above |
+| `src/cognitiverec/demo/`, `src/cognitiverec/study/` | The live demo and the user-study app |
+| `configs/` | Settings for each stage. `configs/tuned/` holds the chosen ones |
+| `tests/` | Offline tests, and checks against the real data |
+
+## Changing the code
+
+- **Branch for each change,** and run `make lint test` before opening a pull request. CI runs the same checks.
+- **Tune on validation data only.** The tests run the tuning without the test data to make sure of it.
+- **Adding a model.** Implement the `Recommender` interface in `models/base.py`, register it in `models/__init__.py` and add it to the experiment that should use it. For RQ3 it also needs `attributions`, `evidence_items` and `score_without`.
+- **Models never hide films a user has already rated.** The evaluation does that in one place, so every model is compared on the same candidates.
+- **Keep experiment code in `src/`.** Notebook cells should only run it and show the results.
+- **Real data.** `make test-network` checks the loader and that the baselines still reproduce their known numbers.

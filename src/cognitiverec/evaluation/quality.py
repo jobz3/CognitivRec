@@ -1,4 +1,4 @@
-"""RQ1 recommendation-quality metrics. Shared."""
+"""RQ1 recommendation-quality metrics."""
 
 from __future__ import annotations
 

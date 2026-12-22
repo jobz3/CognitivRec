@@ -1,4 +1,4 @@
-"""Chronological splits and temporal diagnostics. Owner: Mudit."""
+"""Chronological splits and temporal diagnostics."""
 
 from __future__ import annotations
 

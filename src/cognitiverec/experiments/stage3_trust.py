@@ -1,4 +1,4 @@
-"""Stage 3: evaluate all models on test across RQ1 to RQ4. All owners."""
+"""Stage 3: evaluate all models on test across RQ1 to RQ4."""
 
 from __future__ import annotations
 

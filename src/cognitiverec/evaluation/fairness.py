@@ -1,4 +1,4 @@
-"""RQ2 fairness metrics. Owner: Jobin.
+"""RQ2 fairness metrics.
 
 Exposure equality on its own is not fairness, because items differ in relevance. So exposure
 inequality (coverage, Gini) is reported next to relevance-aware measures. PROJECT_REPORT.md

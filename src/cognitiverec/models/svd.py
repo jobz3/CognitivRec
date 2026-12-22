@@ -1,4 +1,4 @@
-"""Model B2: truncated SVD, which also supplies CognitiveRec's item embeddings. Owner: Jobin."""
+"""Model B2: truncated SVD, which also supplies CognitiveRec's item embeddings."""
 
 from __future__ import annotations
 

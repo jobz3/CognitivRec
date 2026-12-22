@@ -1,4 +1,4 @@
-"""Model A: static global popularity. Owner: Jobin."""
+"""Model A: static global popularity."""
 
 from __future__ import annotations
 

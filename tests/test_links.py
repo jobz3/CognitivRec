@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from cognitiverec.evaluation.protocol import rank_top_k
-from cognitiverec.experiments.links_study import AVERAGE, GRIDS, build, trials
+from cognitiverec.experiments.links_study import AVERAGE, GRIDS, MIXED, build, trials
 from cognitiverec.models import EASE, CognitiveRecommender
 
 PARAMS = dict(n_factors=4, memory_size=4, normalize_embeddings=False, use_rpe=False)
@@ -88,6 +88,13 @@ def test_invalid_settings_are_rejected():
         CognitiveRecommender(link_share=1.5)
     with pytest.raises(ValueError, match="exact_reasons"):
         CognitiveRecommender(exact_reasons=True, detect_shift=True)
+
+
+def test_the_1m_study_searches_the_same_models_over_wider_grids():
+    small, large = trials(5, seed=0), trials(5, seed=0, data="1m")
+    assert [name for name, _ in small] == [name for name, _ in large]
+    assert {params["embedding"] for name, params in large if name == MIXED} == {"pure", "centred"}
+    assert "embedding" not in GRIDS[MIXED]
 
 
 def test_every_model_gets_the_same_number_of_trials(dataset, split):

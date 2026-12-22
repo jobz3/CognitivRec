@@ -1,4 +1,4 @@
-"""Stage 2: tune Models C and D on validation. Owners: Mudit and Abhinav."""
+"""Stage 2: tune Models C and D on validation."""
 
 from __future__ import annotations
 

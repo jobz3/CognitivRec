@@ -1,4 +1,4 @@
-# Stage 2, owners: Mudit and Abhinav. Searched on the validation split.
+# Stage 2. Searched on the validation split.
 # The selected values are written to configs/tuned/cognitive.yaml.
 search:
   n_trials: 120 # random trials; the model's defaults are always included as well

@@ -1,4 +1,4 @@
-"""Bootstrap confidence intervals for per-user comparisons. Shared."""
+"""Bootstrap confidence intervals for per-user comparisons."""
 
 from __future__ import annotations
 

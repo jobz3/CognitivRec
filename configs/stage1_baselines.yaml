@@ -1,4 +1,4 @@
-# Stage 1, owner: Jobin. Hyperparameter grids, searched on the validation split.
+# Stage 1. Hyperparameter grids, searched on the validation split.
 # The selected values are written to configs/tuned/baselines.yaml.
 baselines:
   Popularity: {}

@@ -1,4 +1,4 @@
-"""RQ4 reliability under preference change, noise and sparse history. Owner: Mudit.
+"""RQ4 reliability under preference change, noise and sparse history.
 
 Every test here treats all models identically: same users, same injected interactions, same
 targets. Each works on a copy of the model, so one test cannot affect the next.

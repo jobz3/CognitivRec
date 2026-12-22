@@ -1,4 +1,4 @@
-"""Stage 4: ablation study and trade-off curves. Owners: Mudit and Abhinav."""
+"""Stage 4: ablation study and trade-off curves."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""RQ3 explanation fidelity through leave-one-out deletion. Owner: Abhinav.
+"""RQ3 explanation fidelity through leave-one-out deletion.
 
 For each user's top recommendation, every piece of evidence is deleted in turn. A faithful
 explanation names evidence whose removal matters more than the rest. Following Jain and Wallace

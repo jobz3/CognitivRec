@@ -1,4 +1,4 @@
-"""Model B1: ItemKNN with shrunk cosine similarity (Ferrari Dacrema et al., 2019). Owner: Jobin."""
+"""Model B1: ItemKNN with shrunk cosine similarity (Ferrari Dacrema et al., 2019)."""
 
 from __future__ import annotations
 

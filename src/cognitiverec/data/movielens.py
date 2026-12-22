@@ -1,4 +1,4 @@
-"""MovieLens 100K: download, load and index. Owner: Mudit."""
+"""MovieLens 100K: download, load and index."""
 
 from __future__ import annotations
 

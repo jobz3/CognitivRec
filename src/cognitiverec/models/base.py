@@ -1,4 +1,4 @@
-"""The interface every recommender implements. Shared."""
+"""The interface every recommender implements."""
 
 from __future__ import annotations
 

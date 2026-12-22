@@ -1,4 +1,4 @@
-# Stage 4, owners: Mudit and Abhinav. Each row changes tuned Model D by the given overrides.
+# Stage 4. Each row changes tuned Model D by the given overrides.
 seeds: [42, 43, 44]
 cold_start: false
 
